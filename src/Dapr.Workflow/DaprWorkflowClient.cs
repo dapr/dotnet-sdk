@@ -112,15 +112,28 @@ public sealed class DaprWorkflowClient : IDaprWorkflowClient
         string? instanceId,
         object? input,
         DateTimeOffset? startTime,
+        CancellationToken cancellation = default) =>
+        ScheduleNewWorkflowWithOptionsAsync(name, new StartWorkflowOptions { InstanceId = instanceId, StartAt = startTime }, input, cancellation);
+
+    /// <summary>
+    /// Schedules a new workflow instance for execution with the given options, such as an ordering key.
+    /// </summary>
+    /// <param name="name">The name of the workflow to schedule.</param>
+    /// <param name="options">The instance ID, start time and ordering of the workflow.</param>
+    /// <param name="input">The optional serializable input, or a readable stream when automatic workflow-input references are enabled.</param>
+    /// <param name="cancellation">Token to cancel uploading a stream input and scheduling the workflow.</param>
+    /// <remarks>
+    /// <inheritdoc cref="IDaprWorkflowClient.ScheduleNewWorkflowAsync(string, string, object, DateTimeOffset?, CancellationToken)" path="/remarks/*"/>
+    /// </remarks>
+    /// <returns>The instance ID of the scheduled workflow.</returns>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="name"/> is null or empty.</exception>
+    public Task<string> ScheduleNewWorkflowWithOptionsAsync(
+        string name,
+        StartWorkflowOptions options,
+        object? input = null,
         CancellationToken cancellation = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-
-        var options = new StartWorkflowOptions
-        {
-            InstanceId = instanceId,
-            StartAt = startTime
-        };
 
         return _innerClient.ScheduleNewWorkflowAsync(name, input, options, cancellation);
     }

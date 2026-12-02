@@ -24,6 +24,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Dapr.Workflow.Test.Client;
+using OrderingFailurePolicy = Dapr.Workflow.Client.OrderingFailurePolicy;
+using WorkflowOrdering = Dapr.Workflow.Client.WorkflowOrdering;
 
 public class WorkflowGrpcClientTests
 {
@@ -197,6 +199,29 @@ public class WorkflowGrpcClientTests
         Assert.NotNull(capturedRequest);
         Assert.NotNull(capturedRequest!.ScheduledStartTimestamp);
         Assert.Equal(startAt, capturedRequest.ScheduledStartTimestamp.ToDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task ScheduleNewWorkflowAsync_ShouldSetOrdering_OnlyWhenSpecified()
+    {
+        var serializer = new StubSerializer { SerializeResult = "" };
+
+        CreateInstanceRequest? capturedRequest = null;
+
+        var grpcClientMock = CreateGrpcClientMock();
+        grpcClientMock
+            .Setup(x => x.StartInstanceAsync(It.IsAny<CreateInstanceRequest>(), It.IsAny<CallOptions>()))
+            .Callback<CreateInstanceRequest, CallOptions>((r, _) => capturedRequest = r)
+            .Returns(CreateAsyncUnaryCall(new CreateInstanceResponse { InstanceId = "returned" }));
+
+        var client = new WorkflowGrpcClient(grpcClientMock.Object, NullLogger<WorkflowGrpcClient>.Instance, serializer);
+
+        await client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { InstanceId = "i", Ordering = new WorkflowOrdering("customer-orders", OrderingFailurePolicy.Block) }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("customer-orders", capturedRequest!.Ordering.Key);
+        Assert.Equal(Dapr.DurableTask.Protobuf.OrderingFailurePolicy.Block, capturedRequest.Ordering.OnPredecessorFailure);
+
+        await client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { InstanceId = "j" }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Null(capturedRequest!.Ordering);
     }
 
     [Fact]
