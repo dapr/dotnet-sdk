@@ -123,11 +123,13 @@ public interface IDaprWorkflowClient: IDaprClient, IAsyncDisposable
     /// </remarks>
     /// <returns>The instance ID of the scheduled workflow.</returns>
     /// <exception cref="ArgumentException">Thrown if <paramref name="name"/> is null or empty.</exception>
+    /// <exception cref="NotSupportedException">The client implementation does not support scheduling with options.</exception>
     Task<string> ScheduleNewWorkflowWithOptionsAsync(
         string name,
         StartWorkflowOptions options,
         object? input = null,
-        CancellationToken cancellation = default);
+        CancellationToken cancellation = default)
+        => throw new NotSupportedException("This workflow client does not support scheduling with options.");
 
     /// <summary>
     /// Gets the current metadata and state of a workflow instance.
