@@ -29,6 +29,8 @@ public class KeyWrapAlgorithmTests
     [InlineData(KeyWrapAlgorithm.A256cbc, "A256CBC")]
     [InlineData(KeyWrapAlgorithm.Rsa, "RSA-OAEP-256")]
     [InlineData(KeyWrapAlgorithm.RsaOaep256, "RSA-OAEP-256")]
+    [InlineData(KeyWrapAlgorithm.MlKem768X25519, "MLKEM768-X25519")]
+    [InlineData(KeyWrapAlgorithm.MlKem1024P384, "MLKEM1024-P384")]
     public void EnumMemberValue_IsCorrect(KeyWrapAlgorithm algorithm, string expectedValue)
     {
         var memberInfo = typeof(KeyWrapAlgorithm).GetMember(algorithm.ToString()).First();

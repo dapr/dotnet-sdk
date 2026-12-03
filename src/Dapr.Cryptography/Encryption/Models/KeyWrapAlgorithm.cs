@@ -54,5 +54,17 @@ public enum KeyWrapAlgorithm
     /// An alias for the RSA key wrap algorithm.
     /// </summary>
     [EnumMember(Value= "RSA-OAEP-256")]
-    RsaOaep256 //Alias for RSA
+    RsaOaep256, //Alias for RSA
+    /// <summary>
+    /// Represents the post-quantum hybrid ML-KEM-768 + X25519 key wrap algorithm.
+    /// Requires a Dapr runtime version that supports it.
+    /// </summary>
+    [EnumMember(Value="MLKEM768-X25519")]
+    MlKem768X25519,
+    /// <summary>
+    /// Represents the post-quantum hybrid ML-KEM-1024 + P-384 key wrap algorithm.
+    /// Requires a Dapr runtime version that supports it.
+    /// </summary>
+    [EnumMember(Value="MLKEM1024-P384")]
+    MlKem1024P384
 }
