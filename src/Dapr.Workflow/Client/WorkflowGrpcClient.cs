@@ -63,6 +63,15 @@ internal sealed class WorkflowGrpcClient(
             request.ScheduledStartTimestamp = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(startAt);
         }
 
+        if (options?.Ordering is { } ordering)
+        {
+            request.Ordering = new grpc.WorkflowOrdering
+            {
+                Key = ordering.Key,
+                OnPredecessorFailure = (grpc.OrderingFailurePolicy)ordering.OnPredecessorFailure,
+            };
+        }
+
         var grpcCallOptions = CreateCallOptions(cancellationToken);
         var response = await grpcClient.StartInstanceAsync(request, grpcCallOptions);
         logger.LogScheduleWorkflowSuccess(workflowName, instanceId);
