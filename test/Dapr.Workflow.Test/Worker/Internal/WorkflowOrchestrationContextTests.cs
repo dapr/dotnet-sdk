@@ -345,6 +345,72 @@ public class WorkflowOrchestrationContextTests
     }
 
     [Fact]
+    public async Task ScheduleNewDetachedWorkflowAsync_ShouldRejectTheSameCallsOnReplayAsOnFirstExecution()
+    {
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        // First execution: "a" scheduled, a second "a" rejected and caught, then "b" scheduled.
+        HistoryEvent[] history =
+        [
+            new() { EventId = 0, DetachedWorkflowInstanceCreated = new() { InstanceId = "a" } },
+            new() { EventId = 1, DetachedWorkflowInstanceCreated = new() { InstanceId = "b" } }
+        ];
+        var context = new WorkflowOrchestrationContext(
+            "wf", "parent", new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc),
+            serializer, NullLoggerFactory.Instance, new WorkflowVersionTracker([]),
+            ownHistory: history);
+
+        Assert.Equal("a", await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "a"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "a"));
+        Assert.Equal("b", await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "b"));
+        context.ProcessEvents(history, isReplaying: true);
+
+        Assert.Empty(context.PendingActions);
+    }
+
+    [Fact]
+    public async Task ScheduleNewDetachedWorkflowAsync_ShouldKeepCallNewWhenItsEventIsMissingFromHistory()
+    {
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        // The first spawn's dispatch failed, so only the second one (event ID 1) was recorded.
+        HistoryEvent[] history =
+        [
+            new() { EventId = 1, DetachedWorkflowInstanceCreated = new() { InstanceId = "second" } }
+        ];
+        var context = new WorkflowOrchestrationContext(
+            "wf", "parent", new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc),
+            serializer, NullLoggerFactory.Instance, new WorkflowVersionTracker([]),
+            ownHistory: history);
+
+        Assert.Equal("first", await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "first"));
+        Assert.Equal("second", await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "second"));
+        context.ProcessEvents(history, isReplaying: true);
+
+        Assert.Equal("first", Assert.Single(context.PendingActions).CreateDetachedWorkflow.InstanceId);
+    }
+
+    [Fact]
+    public async Task ScheduleNewDetachedWorkflowAsync_ShouldNotRetireNewCallWithDuplicateCreatedEvent()
+    {
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        HistoryEvent[] history =
+        [
+            new() { EventId = 0, DetachedWorkflowInstanceCreated = new() { InstanceId = "original" } },
+            new() { EventId = 0, DetachedWorkflowInstanceCreated = new() { InstanceId = "duplicate" } }
+        ];
+        var context = new WorkflowOrchestrationContext(
+            "wf", "rerun", new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc),
+            serializer, NullLoggerFactory.Instance, new WorkflowVersionTracker([]),
+            ownHistory: history);
+
+        await context.ScheduleNewDetachedWorkflowAsync("DetachedWf");
+        await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "duplicate");
+        context.ProcessEvents(history, isReplaying: true);
+
+        Assert.Equal("duplicate", Assert.Single(context.PendingActions).CreateDetachedWorkflow.InstanceId);
+    }
+
+    [Fact]
     public void ProcessEvents_ShouldThrow_WhenDetachedWorkflowCreatedHasNoMatchingAction()
     {
         var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));

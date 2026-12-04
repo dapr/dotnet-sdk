@@ -83,8 +83,10 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
     private readonly PropagatedHistory? _propagatedHistory;
     private int _sequenceNumber;
     private int _guidCounter;
-    private readonly string[] _recordedDetachedInstanceIds;
+    private readonly (int EventId, string InstanceId)[] _recordedDetachedWorkflows;
     private int _detachedCallIndex;
+    // Instance ID a pending detached workflow action carries, mapped to the ID its call asked for.
+    private readonly Dictionary<string, string> _pendingDetachedRequestedIds = new(StringComparer.Ordinal);
     private readonly HashSet<int> _retiredDetachedEventIds = [];
     private object? _customStatus;
     private DateTime _currentUtcDateTime;
@@ -139,12 +141,12 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         _currentUtcDateTime = currentUtcDateTime;
         _appId = appId; // Necessary for setting the source app ID value on the task router
         _versionTracker = versionTracker;
-        // One ID per event ID: a history written before this replay rule existed can hold a second
+        // One entry per event ID: a history written before this replay rule existed can hold a second
         // DetachedWorkflowInstanceCreated event for an event ID, left by a rerun that scheduled again.
-        _recordedDetachedInstanceIds = ownHistory?
+        _recordedDetachedWorkflows = ownHistory?
             .Where(e => e.DetachedWorkflowInstanceCreated is not null)
             .DistinctBy(e => e.EventId)
-            .Select(e => e.DetachedWorkflowInstanceCreated.InstanceId)
+            .Select(e => (e.EventId, e.DetachedWorkflowInstanceCreated.InstanceId))
             .ToArray() ?? [];
 
         var propagatedChunks = incomingPropagatedHistory?.ToList();
@@ -570,25 +572,30 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
             throw new ArgumentException("Detached workflows do not support retries or history propagation.", nameof(options));
         }
 
-        var detachedInstanceId = instanceId ?? NewGuid().ToString();
-        ArgumentException.ThrowIfNullOrWhiteSpace(detachedInstanceId, nameof(instanceId));
+        var requestedInstanceId = instanceId ?? NewGuid().ToString();
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestedInstanceId, nameof(instanceId));
 
-        // On replay this spawn already happened, so return the instance ID recorded in history
-        // instead of the one computed above. They differ when the caller was rerun, because a
-        // rerun replays under a new instance ID and NewGuid() is seeded from it.
-        if (_detachedCallIndex < _recordedDetachedInstanceIds.Length)
-        {
-            detachedInstanceId = _recordedDetachedInstanceIds[_detachedCallIndex];
-        }
-
-        if (_pendingActions.Values.Any(action =>
-                string.Equals(
-                    action.CreateDetachedWorkflow?.InstanceId,
-                    detachedInstanceId,
-                    StringComparison.Ordinal)))
+        // Checked on the ID the call asked for, so the same calls are rejected on replay as on the
+        // first execution, whatever IDs history hands back.
+        if (_pendingDetachedRequestedIds.ContainsValue(requestedInstanceId))
         {
             throw new InvalidOperationException(
-                $"A detached workflow with instance ID '{detachedInstanceId}' has already been scheduled in this execution.");
+                $"A detached workflow with instance ID '{requestedInstanceId}' has already been scheduled in this execution.");
+        }
+
+        // On replay this spawn already happened, so return the instance ID recorded in history
+        // instead of the one asked for. They differ when the caller was rerun, because a rerun
+        // replays under a new instance ID and NewGuid() is seeded from it.
+        //
+        // A recorded spawn whose event ID is still ahead of this call belongs to a later call: the
+        // spawn in between is missing from history because its dispatch failed and is being
+        // retried, so this call is still new.
+        var detachedInstanceId = requestedInstanceId;
+        var replayed = _detachedCallIndex < _recordedDetachedWorkflows.Length &&
+                       _recordedDetachedWorkflows[_detachedCallIndex].EventId <= _sequenceNumber;
+        if (replayed)
+        {
+            detachedInstanceId = _recordedDetachedWorkflows[_detachedCallIndex].InstanceId;
         }
 
         var taskId = _sequenceNumber++;
@@ -612,9 +619,13 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
             Router = router
         });
 
+        _pendingDetachedRequestedIds[detachedInstanceId] = requestedInstanceId;
         // Advanced only once the action is queued, so a call that throws does not shift later calls
         // onto the wrong recorded ID.
-        _detachedCallIndex++;
+        if (replayed)
+        {
+            _detachedCallIndex++;
+        }
         return Task.FromResult(detachedInstanceId);
     }
 
@@ -847,6 +858,12 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         HistoryEvent historyEvent,
         DetachedWorkflowInstanceCreatedEvent created)
     {
+        // A second event for an already matched event ID is the duplicate described in the constructor.
+        if (_retiredDetachedEventIds.Contains(historyEvent.EventId))
+        {
+            return;
+        }
+
         var matchingAction = FindPendingDetachedWorkflowAction(created.InstanceId);
         while (matchingAction is { } match &&
             match.Key > historyEvent.EventId &&
@@ -857,12 +874,6 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
 
         if (matchingAction is null)
         {
-            // A second event for an already matched event ID is the duplicate described in the constructor.
-            if (_retiredDetachedEventIds.Contains(historyEvent.EventId))
-            {
-                return;
-            }
-
             throw new InvalidOperationException(
                 $"Non-deterministic workflow detected: a previous execution scheduled a detached workflow with instance ID '{created.InstanceId}' (event ID {historyEvent.EventId}), but the current execution has no matching detached workflow action.");
         }
@@ -878,6 +889,7 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         }
 
         _pendingActions.Remove(matchingAction.Value.Key);
+        _pendingDetachedRequestedIds.Remove(created.InstanceId);
         _retiredDetachedEventIds.Add(historyEvent.EventId);
     }
 
