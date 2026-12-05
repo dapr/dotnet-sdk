@@ -146,6 +146,8 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         _recordedDetachedWorkflows = ownHistory?
             .Where(e => e.DetachedWorkflowInstanceCreated is not null)
             .DistinctBy(e => e.EventId)
+            // A retried partial dispatch records an earlier detached workflow after a later one.
+            .OrderBy(e => e.EventId)
             .Select(e => (e.EventId, e.DetachedWorkflowInstanceCreated.InstanceId))
             .ToArray() ?? [];
 
