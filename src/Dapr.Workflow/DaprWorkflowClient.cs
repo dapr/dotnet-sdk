@@ -127,6 +127,7 @@ public sealed class DaprWorkflowClient : IDaprWorkflowClient
     /// </remarks>
     /// <returns>The instance ID of the scheduled workflow.</returns>
     /// <exception cref="ArgumentException">Thrown if <paramref name="name"/> is null or empty.</exception>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="options"/> is null.</exception>
     public Task<string> ScheduleNewWorkflowWithOptionsAsync(
         string name,
         StartWorkflowOptions options,
@@ -134,6 +135,7 @@ public sealed class DaprWorkflowClient : IDaprWorkflowClient
         CancellationToken cancellation = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(options);
 
         return _innerClient.ScheduleNewWorkflowAsync(name, input, options, cancellation);
     }

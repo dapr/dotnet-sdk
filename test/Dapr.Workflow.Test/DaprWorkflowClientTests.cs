@@ -62,6 +62,15 @@ public class DaprWorkflowClientTests
     }
 
     [Fact]
+    public async Task ScheduleNewWorkflowWithOptionsAsync_ShouldThrowArgumentNullException_WhenOptionsIsNull()
+    {
+        var inner = new CapturingWorkflowClient();
+        var client = new DaprWorkflowClient(inner);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => client.ScheduleNewWorkflowWithOptionsAsync("MyWorkflow", null!, cancellation: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ScheduleNewWorkflowWithOptionsAsync_ShouldForwardOptionsToInnerClient()
     {
         var inner = new CapturingWorkflowClient { ScheduleNewWorkflowResult = "returned-id" };

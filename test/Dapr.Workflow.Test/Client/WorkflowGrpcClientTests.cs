@@ -225,6 +225,15 @@ public class WorkflowGrpcClientTests
     }
 
     [Fact]
+    public async Task ScheduleNewWorkflowAsync_ShouldRejectInvalidOrdering()
+    {
+        var client = new WorkflowGrpcClient(CreateGrpcClientMock().Object, NullLogger<WorkflowGrpcClient>.Instance, new StubSerializer { SerializeResult = "" });
+
+        await Assert.ThrowsAsync<ArgumentException>(() => client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { Ordering = new WorkflowOrdering("") }, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { Ordering = new WorkflowOrdering("customer-orders", (OrderingFailurePolicy)42) }, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ScheduleNewWorkflowAsync_ShouldSetParentTraceContext_WhenActivityCurrentIsW3C()
     {
         var serializer = new StubSerializer { SerializeResult = "" };

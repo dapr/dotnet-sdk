@@ -65,10 +65,17 @@ internal sealed class WorkflowGrpcClient(
 
         if (options?.Ordering is { } ordering)
         {
+            ArgumentException.ThrowIfNullOrEmpty(ordering.Key);
             request.Ordering = new grpc.WorkflowOrdering
             {
                 Key = ordering.Key,
-                OnPredecessorFailure = (grpc.OrderingFailurePolicy)ordering.OnPredecessorFailure,
+                OnPredecessorFailure = ordering.OnPredecessorFailure switch
+                {
+                    OrderingFailurePolicy.Continue => grpc.OrderingFailurePolicy.Continue,
+                    OrderingFailurePolicy.Block => grpc.OrderingFailurePolicy.Block,
+                    OrderingFailurePolicy.Cancel => grpc.OrderingFailurePolicy.Cancel,
+                    _ => throw new ArgumentOutOfRangeException(nameof(options), ordering.OnPredecessorFailure, "Unknown ordering failure policy."),
+                },
             };
         }
 
