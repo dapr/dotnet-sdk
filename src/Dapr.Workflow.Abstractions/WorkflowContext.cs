@@ -282,6 +282,11 @@ public abstract class WorkflowContext : IWorkflowContext
     /// This operation is replay-safe. When <paramref name="instanceId"/> is omitted, the generated instance ID is
     /// deterministic for the current workflow execution.
     /// </para>
+    /// <para>
+    /// When the call is replayed, it returns the instance ID recorded in the workflow history for that call, even if a
+    /// different <paramref name="instanceId"/> is passed. This keeps a rerun of the calling workflow, which executes
+    /// under a new instance ID, from scheduling the detached workflow a second time.
+    /// </para>
     /// </remarks>
     public virtual Task<string> ScheduleNewDetachedWorkflowAsync(
         string workflowName,

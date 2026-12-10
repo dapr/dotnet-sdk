@@ -17,6 +17,7 @@ using Dapr.Testcontainers.Common;
 using Dapr.Testcontainers.Harnesses;
 using Dapr.Testcontainers.Xunit.Attributes;
 using Dapr.Workflow;
+using Dapr.Workflow.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -93,6 +94,78 @@ public sealed class DetachedWorkflowTests
         Assert.Equal("detached-result", detached.ReadOutputAs<string>());
     }
 
+    [MinimumDaprRuntimeFact("1.19")]
+    public async Task RerunPastDetachedSpawnDoesNotSpawnAgain()
+    {
+        var componentsDir = TestDirectoryManager.CreateTestDirectory("detached-rerun-components");
+        var parentInstanceId = Guid.NewGuid().ToString();
+
+        await using var environment = await DaprTestEnvironment.CreateWithPooledNetworkAsync(
+            needsActorState: true,
+            cancellationToken: TestContext.Current.CancellationToken);
+        await environment.StartAsync(TestContext.Current.CancellationToken);
+
+        var harness = new DaprHarnessBuilder(componentsDir)
+            .WithEnvironment(environment)
+            .BuildWorkflow();
+        await using var testApp = await DaprHarnessBuilder.ForHarness(harness)
+            .ConfigureServices(builder =>
+            {
+                builder.Services.AddDaprWorkflowBuilder(
+                    configureRuntime: options =>
+                    {
+                        options.RegisterWorkflow<RerunParentWorkflow>();
+                        options.RegisterWorkflow<RecordingDetachedWorkflow>();
+                        options.RegisterActivity<FailsOnceAfterSpawnActivity>();
+                    },
+                    configureClient: (serviceProvider, clientBuilder) =>
+                    {
+                        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+                        var grpcEndpoint = configuration["DAPR_GRPC_ENDPOINT"];
+                        if (!string.IsNullOrEmpty(grpcEndpoint))
+                        {
+                            clientBuilder.UseGrpcEndpoint(grpcEndpoint);
+                        }
+                    });
+            })
+            .BuildAndStartAsync();
+
+        using var scope = testApp.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<DaprWorkflowClient>();
+
+        await client.ScheduleNewWorkflowAsync(nameof(RerunParentWorkflow), parentInstanceId);
+        var parent = await client.WaitForWorkflowCompletionAsync(
+            parentInstanceId, cancellation: TestContext.Current.CancellationToken);
+        Assert.Equal(WorkflowRuntimeStatus.Failed, parent.RuntimeStatus);
+        // The detached workflow starts independently of the parent, so give it time to run.
+        using var detachedStarted = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (RecordingDetachedWorkflow.StartedInstanceIds.IsEmpty)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), detachedStarted.Token);
+        }
+        var originalDetachedId = Assert.Single(RecordingDetachedWorkflow.StartedInstanceIds.Keys);
+
+        var history = await client.GetInstanceHistoryAsync(parentInstanceId, TestContext.Current.CancellationToken);
+        var afterActivityEventId = history
+            .Where(e => e is { EventType: WorkflowHistoryEventType.TaskScheduled, EventId: >= 0 })
+            .Select(e => e.EventId)
+            .Max();
+
+        var rerunInstanceId = await client.RerunWorkflowFromEventAsync(
+            parentInstanceId,
+            (uint)afterActivityEventId,
+            new RerunWorkflowFromEventOptions(),
+            TestContext.Current.CancellationToken);
+        var rerun = await client.WaitForWorkflowCompletionAsync(
+            rerunInstanceId, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(parentInstanceId, rerunInstanceId);
+        Assert.Equal(WorkflowRuntimeStatus.Completed, rerun.RuntimeStatus);
+        // The rerun replays under a new instance ID, yet it must see the detached workflow that already exists.
+        Assert.Equal(originalDetachedId, rerun.ReadOutputAs<string>());
+        Assert.Equal(originalDetachedId, Assert.Single(RecordingDetachedWorkflow.StartedInstanceIds.Keys));
+    }
+
     private static async Task WaitForCustomStatusAsync(
         DaprWorkflowClient client,
         string instanceId,
@@ -132,5 +205,43 @@ public sealed class DetachedWorkflowTests
     {
         public override Task<string> RunAsync(WorkflowContext context, object? input) =>
             context.WaitForExternalEventAsync<string>("complete");
+    }
+
+    private sealed class RerunParentWorkflow : Workflow<object?, string>
+    {
+        public override async Task<string> RunAsync(WorkflowContext context, object? input)
+        {
+            await context.CallActivityAsync<string>(nameof(FailsOnceAfterSpawnActivity), "before");
+            var detachedInstanceId = await context.ScheduleNewDetachedWorkflowAsync(
+                nameof(RecordingDetachedWorkflow), context.NewGuid().ToString("N"));
+            await context.CallActivityAsync<string>(nameof(FailsOnceAfterSpawnActivity), "after");
+            return detachedInstanceId;
+        }
+    }
+
+    private sealed class RecordingDetachedWorkflow : Workflow<object?, string>
+    {
+        public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> StartedInstanceIds = new();
+
+        public override Task<string> RunAsync(WorkflowContext context, object? input)
+        {
+            StartedInstanceIds.TryAdd(context.InstanceId, 0);
+            return Task.FromResult("detached-completed");
+        }
+    }
+
+    private sealed class FailsOnceAfterSpawnActivity : WorkflowActivity<string, string>
+    {
+        private static int afterAttempts;
+
+        public override Task<string> RunAsync(WorkflowActivityContext context, string input)
+        {
+            if (input == "after" && Interlocked.Increment(ref afterAttempts) == 1)
+            {
+                throw new InvalidOperationException("first attempt after the detached spawn fails");
+            }
+
+            return Task.FromResult(input);
+        }
     }
 }
