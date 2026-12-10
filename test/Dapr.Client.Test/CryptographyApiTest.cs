@@ -8,6 +8,14 @@ namespace Dapr.Client.Test;
 
 public class CryptographyApiTest
 {
+    [Theory]
+    [InlineData(KeyWrapAlgorithm.MlKem768X25519, "MLKEM768-X25519")]
+    [InlineData(KeyWrapAlgorithm.MlKem1024P384, "MLKEM1024-P384")]
+    public void KeyWrapAlgorithm_PostQuantumHybrid_MapsToWireName(KeyWrapAlgorithm algorithm, string expected)
+    {
+        Assert.Equal(expected, algorithm.GetValueFromEnumMember());
+    }
+
     [Fact]
     public async Task EncryptAsync_ByteArray_VaultResourceName_ArgumentVerifierException()
     {
