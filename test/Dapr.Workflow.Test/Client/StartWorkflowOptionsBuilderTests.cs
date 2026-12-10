@@ -54,6 +54,16 @@ public class StartWorkflowOptionsBuilderTests
     }
 
     [Fact]
+    public void WithOrdering_ShouldSetOrdering_OnBuiltOptions()
+    {
+        var options = new StartWorkflowOptionsBuilder()
+            .WithOrdering("customer-orders", OrderingFailurePolicy.Cancel)
+            .Build();
+
+        Assert.Equal(new WorkflowOrdering("customer-orders", OrderingFailurePolicy.Cancel), options.Ordering);
+    }
+
+    [Fact]
     public void StartAfter_ShouldSetStartAtCloseToUtcNowPlusDelay_OnBuiltOptions()
     {
         var delay = TimeSpan.FromSeconds(2);

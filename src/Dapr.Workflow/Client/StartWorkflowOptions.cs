@@ -36,4 +36,9 @@ public sealed class StartWorkflowOptions
     /// this value improves throughput when creating many workflows.
     /// </remarks>
     public DateTimeOffset? StartAt { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="WorkflowOrdering"/> of the workflow, or <c>null</c> when it is unordered.
+    /// </summary>
+    public WorkflowOrdering? Ordering { get; set; }
 }

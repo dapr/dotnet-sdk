@@ -63,6 +63,22 @@ internal sealed class WorkflowGrpcClient(
             request.ScheduledStartTimestamp = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(startAt);
         }
 
+        if (options?.Ordering is { } ordering)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(ordering.Key);
+            request.Ordering = new grpc.WorkflowOrdering
+            {
+                Key = ordering.Key,
+                OnPredecessorFailure = ordering.OnPredecessorFailure switch
+                {
+                    OrderingFailurePolicy.Continue => grpc.OrderingFailurePolicy.Continue,
+                    OrderingFailurePolicy.Block => grpc.OrderingFailurePolicy.Block,
+                    OrderingFailurePolicy.Cancel => grpc.OrderingFailurePolicy.Cancel,
+                    _ => throw new ArgumentOutOfRangeException(nameof(options), ordering.OnPredecessorFailure, "Unknown ordering failure policy."),
+                },
+            };
+        }
+
         var grpcCallOptions = CreateCallOptions(cancellationToken);
         var response = await grpcClient.StartInstanceAsync(request, grpcCallOptions);
         logger.LogScheduleWorkflowSuccess(workflowName, instanceId);
