@@ -1171,12 +1171,14 @@ public abstract class DaprClient : IDisposable
     /// </summary>
     /// <param name="vaultResourceName">The name of the vault resource used by the operation.</param>
     /// <param name="ciphertextBytes">The bytes of the ciphertext value to decrypt.</param>
-    /// <param name="keyName">The name of the key to use from the Vault for the decryption operation.</param>
+    /// <param name="keyName">Optional. The name of the key to use from the Vault for the decryption operation.
+    /// When null or empty, the runtime uses the key name stored in the ciphertext header, which keeps
+    /// decryption working after key rotation. When set, it overrides the stored key name.</param>
     /// <param name="options">Options informing how the decryption operation should be configured.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> that can be used to cancel the operation.</param>
     /// <returns>An array of decrypted bytes.</returns>
     [Experimental("DAPR_CRYPTOGRAPHY", UrlFormat = "https://docs.dapr.io/developing-applications/building-blocks/cryptography/cryptography-overview/")]
-    public abstract Task<ReadOnlyMemory<byte>> DecryptAsync(string vaultResourceName, ReadOnlyMemory<byte> ciphertextBytes, string keyName, DecryptionOptions options,
+    public abstract Task<ReadOnlyMemory<byte>> DecryptAsync(string vaultResourceName, ReadOnlyMemory<byte> ciphertextBytes, string? keyName, DecryptionOptions options,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -1184,37 +1186,43 @@ public abstract class DaprClient : IDisposable
     /// </summary>
     /// <param name="vaultResourceName">The name of the vault resource used by the operation.</param>
     /// <param name="ciphertextBytes">The bytes of the ciphertext value to decrypt.</param>
-    /// <param name="keyName">The name of the key to use from the Vault for the decryption operation.</param>
+    /// <param name="keyName">Optional. The name of the key to use from the Vault for the decryption operation.
+    /// When null or empty, the runtime uses the key name stored in the ciphertext header, which keeps
+    /// decryption working after key rotation. When set, it overrides the stored key name.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> that can be used to cancel the operation.</param>
     /// <returns>An array of decrypted bytes.</returns>
     [Experimental("DAPR_CRYPTOGRAPHY", UrlFormat = "https://docs.dapr.io/developing-applications/building-blocks/cryptography/cryptography-overview/")]
     public abstract Task<ReadOnlyMemory<byte>> DecryptAsync(string vaultResourceName,
-        ReadOnlyMemory<byte> ciphertextBytes, string keyName, CancellationToken cancellationToken = default);
+        ReadOnlyMemory<byte> ciphertextBytes, string? keyName, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Decrypts the specified stream of ciphertext using the Dapr Cryptography encryption functionality.
     /// </summary>
     /// <param name="vaultResourceName">The name of the vault resource used by the operation.</param>
     /// <param name="ciphertextStream">The stream containing the bytes of the ciphertext value to decrypt.</param>
-    /// <param name="keyName">The name of the key to use from the Vault for the decryption operation.</param>
+    /// <param name="keyName">Optional. The name of the key to use from the Vault for the decryption operation.
+    /// When null or empty, the runtime uses the key name stored in the ciphertext header, which keeps
+    /// decryption working after key rotation. When set, it overrides the stored key name.</param>
     /// <param name="options">Options informing how the decryption operation should be configured.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> that can be used to cancel the operation.</param>
     /// <returns>An asynchronously enumerable array of decrypted bytes.</returns>
     [Experimental("DAPR_CRYPTOGRAPHY", UrlFormat = "https://docs.dapr.io/developing-applications/building-blocks/cryptography/cryptography-overview/")]
     public abstract IAsyncEnumerable<ReadOnlyMemory<byte>> DecryptAsync(string vaultResourceName, Stream ciphertextStream,
-        string keyName, DecryptionOptions options, CancellationToken cancellationToken = default);
+        string? keyName, DecryptionOptions options, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Decrypts the specified stream of ciphertext using the Dapr Cryptography encryption functionality.
     /// </summary>
     /// <param name="vaultResourceName">The name of the vault resource used by the operation.</param>
     /// <param name="ciphertextStream">The stream containing the bytes of the ciphertext value to decrypt.</param>
-    /// <param name="keyName">The name of the key to use from the Vault for the decryption operation.</param>
+    /// <param name="keyName">Optional. The name of the key to use from the Vault for the decryption operation.
+    /// When null or empty, the runtime uses the key name stored in the ciphertext header, which keeps
+    /// decryption working after key rotation. When set, it overrides the stored key name.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> that can be used to cancel the operation.</param>
     /// <returns>An asynchronously enumerable array of decrypted bytes.</returns>
     [Experimental("DAPR_CRYPTOGRAPHY", UrlFormat = "https://docs.dapr.io/developing-applications/building-blocks/cryptography/cryptography-overview/")]
     public abstract IAsyncEnumerable<ReadOnlyMemory<byte>> DecryptAsync(string vaultResourceName, Stream ciphertextStream,
-        string keyName, CancellationToken cancellationToken = default);
+        string? keyName, CancellationToken cancellationToken = default);
 
     #endregion
 

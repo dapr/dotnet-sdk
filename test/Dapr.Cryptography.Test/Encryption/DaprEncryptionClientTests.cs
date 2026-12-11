@@ -43,12 +43,12 @@ public class DaprEncryptionClientTests
             throw new NotImplementedException();
 
         public override Task<ReadOnlyMemory<byte>> DecryptAsync(
-            string vaultResourceName, ReadOnlyMemory<byte> ciphertextBytes, string keyName,
+            string vaultResourceName, ReadOnlyMemory<byte> ciphertextBytes, string? keyName,
             DecryptionOptions? options = null, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
 
         public override IAsyncEnumerable<ReadOnlyMemory<byte>> DecryptAsync(
-            string vaultResourceName, Stream ciphertextStream, string keyName,
+            string vaultResourceName, Stream ciphertextStream, string? keyName,
             DecryptionOptions? options = null, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
     }
