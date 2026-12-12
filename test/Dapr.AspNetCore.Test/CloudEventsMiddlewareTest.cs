@@ -360,6 +360,8 @@ public class CloudEventsMiddlewareTest
     [InlineData("application/json")]
     [InlineData("application/person+json")]
     [InlineData("application/problem+json")]
+    [InlineData("APPLICATION/JSON")]
+    [InlineData("application/problem+JSON")]
     public async Task InvokeAsync_ReplacesBodyJsonStringData_KeepsJsonEncoding(string dataContentType)
     {
         // A JSON string is valid JSON content, so it must reach the app still JSON-encoded
