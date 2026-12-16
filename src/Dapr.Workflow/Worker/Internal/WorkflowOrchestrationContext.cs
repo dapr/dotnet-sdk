@@ -91,8 +91,8 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
     private int _guidCounter;
     private readonly (int EventId, string InstanceId)[] _recordedDetachedWorkflows;
     private int _detachedCallIndex;
-    // Instance ID a pending detached workflow action carries, mapped to the ID its call asked for.
-    private readonly Dictionary<string, string> _pendingDetachedRequestedIds = new(StringComparer.Ordinal);
+    // Task ID of a pending detached workflow action, mapped to the instance ID its call asked for.
+    private readonly Dictionary<int, string> _pendingDetachedRequestedIds = [];
     private readonly HashSet<int> _retiredDetachedEventIds = [];
     private object? _customStatus;
     private DateTime _currentUtcDateTime;
@@ -626,6 +626,14 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
             detachedInstanceId = _recordedDetachedWorkflows[_detachedCallIndex].InstanceId;
         }
 
+        // History can hand an earlier call an ID that a later call asks for. Two pending actions with one
+        // instance ID would also leave the created event unable to tell them apart.
+        if (FindPendingDetachedWorkflowAction(detachedInstanceId) is not null)
+        {
+            throw new InvalidOperationException(
+                $"A detached workflow with instance ID '{detachedInstanceId}' has already been scheduled in this execution.");
+        }
+
         var taskId = _sequenceNumber++;
         var router = CreateRouter(options.TargetAppId);
         var action = new CreateDetachedWorkflowAction
@@ -647,7 +655,7 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
             Router = router
         });
 
-        _pendingDetachedRequestedIds[detachedInstanceId] = requestedInstanceId;
+        _pendingDetachedRequestedIds[taskId] = requestedInstanceId;
         // Advanced only once the action is queued, so a call that throws does not shift later calls
         // onto the wrong recorded ID.
         if (replayed)
@@ -917,7 +925,7 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         }
 
         _pendingActions.Remove(matchingAction.Value.Key);
-        _pendingDetachedRequestedIds.Remove(created.InstanceId);
+        _pendingDetachedRequestedIds.Remove(matchingAction.Value.Key);
         _retiredDetachedEventIds.Add(historyEvent.EventId);
     }
 
@@ -1077,6 +1085,7 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         }
 
         ShiftKeys(_taskIdToExecutionId, atId);
+        ShiftKeys(_pendingDetachedRequestedIds, atId);
         ShiftKeys(_unresolvableCallInputs, atId);
         foreach (var key in _executionIdToTaskId.Keys.ToArray())
             if (_executionIdToTaskId[key] > atId)

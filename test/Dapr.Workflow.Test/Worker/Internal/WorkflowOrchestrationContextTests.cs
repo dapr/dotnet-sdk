@@ -247,6 +247,46 @@ public class WorkflowOrchestrationContextTests
     }
 
     [Fact]
+    public async Task ScheduleNewDetachedWorkflowAsync_ShouldFreeARetiredIdAfterDroppingAnOptionalTimer()
+    {
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var context = new WorkflowOrchestrationContext(
+            "wf", "parent", new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc),
+            serializer, NullLoggerFactory.Instance, new WorkflowVersionTracker([]));
+
+        _ = context.WaitForExternalEventAsync<string>("event", Timeout.InfiniteTimeSpan);
+        await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "detached-1");
+        // Recorded without the optional timer, so the drop renumbers the detached action from 1 to 0.
+        context.ProcessEvents(
+            [new HistoryEvent { EventId = 0, DetachedWorkflowInstanceCreated = new() { InstanceId = "detached-1" } }],
+            isReplaying: true);
+
+        // Retired, so the ID is free again, the same as when no timer is dropped.
+        Assert.Equal("detached-1", await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "detached-1"));
+    }
+
+    [Fact]
+    public async Task ScheduleNewDetachedWorkflowAsync_ShouldRejectANewCallForTheIdHistoryGaveAnEarlierCall()
+    {
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        HistoryEvent[] history =
+        [
+            new() { EventId = 0, DetachedWorkflowInstanceCreated = new() { InstanceId = "id-B" } }
+        ];
+        var context = new WorkflowOrchestrationContext(
+            "wf", "rerun", new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc),
+            serializer, NullLoggerFactory.Instance, new WorkflowVersionTracker([]),
+            ownHistory: history);
+
+        Assert.Equal("id-B", await context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "id-A"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            context.ScheduleNewDetachedWorkflowAsync("DetachedWf", "id-B"));
+        context.ProcessEvents(history, isReplaying: true);
+
+        Assert.Empty(context.PendingActions);
+    }
+
+    [Fact]
     public async Task ScheduleNewDetachedWorkflowAsync_ShouldRejectDuplicateInstanceIdInSameExecution()
     {
         var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
