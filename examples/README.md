@@ -1,6 +1,6 @@
 # Dapr .NET Core examples
 
-This repository contains a samples that highlight the Dapr .NET SDK capabilities:
+This repository contains samples that highlight the Dapr .NET SDK capabilities:
 
 | Sample                           | Description                                                                                                                                                                                    |
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

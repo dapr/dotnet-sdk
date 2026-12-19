@@ -94,7 +94,7 @@ You can build the docker image of `DemoActor` service by running the following c
 dotnet publish --os linux --arch x64 /t:PublishContainer -p ContainerImageTags='"latest"' --self-contained
 ```
 
-The build produce and image with tag `demo-actor:latest` and load it in the local registry. 
+The build produces an image with tag `demo-actor:latest` and loads it in the local registry. 
 Now the image can be pushed to your remote Docker registry by running the following commands:
 
 ``` Bash
@@ -123,7 +123,7 @@ Before applying the manifest file, replace the image name in the manifest file w
 
 Part to update in `demo-actor.yaml`:
 ``` YAML
-image: <your-docker-registry>/demoactor:latest
+image: <your-docker-registry>/demo-actor:latest
 ```
 
 To install the application in `default` namespace, run the following command:
@@ -152,7 +152,7 @@ On Linux, MacOS:
 export DAPR_HTTP_PORT=3500
 ```
 
-Than port-forward the `DemoActor` service to your local machine:
+Then port-forward the `DemoActor` service to your local machine:
 
 ``` Bash
 kubectl port-forward svc/demoactor 3500:3500

@@ -253,7 +253,7 @@ public void ConfigureServices(IServiceCollection services)
 }
  ```
 
- `AddDaprClient()` registers the `DaprClient` service with the dependency injection container (using the sepcified `DaprClientBuilder` for settings options). This service can be used to interact with the dapr runtime (e.g. invoke services, publish messages, interact with a state-store, ...).
+ `AddDaprClient()` registers the `DaprClient` service with the dependency injection container (using the specified `DaprClientBuilder` for settings options). This service can be used to interact with the dapr runtime (e.g. invoke services, publish messages, interact with a state-store, ...).
 
 ---
 
@@ -277,7 +277,7 @@ app.UseEndpoints(endpoints =>
 });
 ```
 
-`MapSubscribeHandler()` registers an endpoint that will be called by the Dapr runtime to register for pub/sub topics. This is is not needed unless using pub/sub.
+`MapSubscribeHandler()` registers an endpoint that will be called by the Dapr runtime to register for pub/sub topics. This is not needed unless using pub/sub.
 
 `MapGet(...)` and `MapPost(...)` are provided by ASP.NET Core routing - these are used to setup endpoints to handle HTTP requests.
 

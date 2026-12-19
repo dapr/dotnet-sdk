@@ -29,8 +29,6 @@ The application also registers for pub/sub with the `deposit` and `withdraw` top
 
 For a generated gRPC client using Dapr's gRPC proxy, see the [gRPC proxy example](../../Client/GrpcProxy). It calls the `GreeterService` exposed by this application without using the `AppCallback` invocation API.
 
-See InvokeGrpcBalanceServiceOperationAsync, InvokeGrpcDepositServiceOperationAsync and InvokeGrpcWithdrawServiceOperationAsync on DaprClient project.
-
  ## Code Samples
 
 *All of the interesting code in this sample is in Startup.cs and Services/BankingService.cs*
