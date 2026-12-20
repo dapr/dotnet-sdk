@@ -130,5 +130,23 @@ namespace Dapr.Actors.Analyzers {
                 return ResourceManager.GetString("DAPR1404Title", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Don't use UseHttpsRedirection with Dapr actors as it prevents the Dapr sidecar from reaching the actor endpoints.
+        /// </summary>
+        internal static string DAPR1405MessageFormat {
+            get {
+                return ResourceManager.GetString("DAPR1405MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Don't use UseHttpsRedirection with Dapr actors as it prevents the Dapr sidecar from reaching the actor endpoints.
+        /// </summary>
+        internal static string DAPR1405Title {
+            get {
+                return ResourceManager.GetString("DAPR1405Title", resourceCulture);
+            }
+        }
     }
 }

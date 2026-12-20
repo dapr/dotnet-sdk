@@ -42,4 +42,10 @@
     <data name="DAPR1404Title" xml:space="preserve">
         <value>Call app.MapActorsHandlers to map endpoints for Dapr actors</value>
     </data>
+    <data name="DAPR1405MessageFormat" xml:space="preserve">
+        <value>Don't use UseHttpsRedirection with Dapr actors as it prevents the Dapr sidecar from reaching the actor endpoints</value>
+    </data>
+    <data name="DAPR1405Title" xml:space="preserve">
+        <value>Don't use UseHttpsRedirection with Dapr actors as it prevents the Dapr sidecar from reaching the actor endpoints</value>
+    </data>
 </root>
