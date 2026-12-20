@@ -37,9 +37,10 @@ internal static class TimeSpanExtensions
         var sb = new StringBuilder();
 
         //Hours is the largest unit of measure in the duration string
-        if (timespan.Hours > 0)
+        var hours = timespan.Days * 24 + timespan.Hours;
+        if (hours > 0)
         {
-            sb.Append($"{timespan.Hours}h");
+            sb.Append($"{hours}h");
         }
 
         if (timespan.Minutes > 0)
