@@ -92,6 +92,15 @@ public class TimeSpanExtensionsTest
     }
 
     [Fact]
+    public void ToDurationString_MoreThanOneDay()
+    {
+        var time = TimeSpan.FromHours(36);
+        var result = time.ToDurationString();
+
+        Assert.Equal("36h", result);
+    }
+
+    [Fact]
     public void FromDurationString_AllSegments()
     {
         const string interval = "13h57m4s10ms";
