@@ -42,8 +42,10 @@ option go_package = "/api/protos";
 // stored bytes are preserved.
 //
 // The signature covers sha256(payload). Algorithm is determined by the
-// signer certificate's key type (Ed25519, ECDSA, RSA), same rules as
-// HistorySignature.signature in backend_service.proto.
+// signer certificate's key type (Ed25519, ECDSA, RSA, ML-DSA-65,
+// ML-DSA-87), same rules as HistorySignature.signature in
+// backend_service.proto. The wrapper's `algorithm` field records it
+// explicitly.
 
 // ============================================================================
 // Canonical byte serialization for ioDigest
@@ -136,20 +138,43 @@ option go_package = "/api/protos";
 //     since expired. This mirrors how HistorySignature itself is checked
 //     against the last event in its signed range.
 
+// Algorithm that produced a signature in HistorySignature (see
+// backend_service.proto) or in an attestation wrapper. The value must agree
+// with the key type of the signer's leaf certificate. In every case the
+// message handed to the algorithm is the 32-byte SHA-256 signature input.
+enum SignatureAlgorithm {
+    // Not recorded (signatures written before this field existed). The
+    // algorithm is the one implied by the certificate's key type.
+    SIGNATURE_ALGORITHM_UNSPECIFIED         = 0;
+    // Pure Ed25519 (RFC 8032) over the input.
+    SIGNATURE_ALGORITHM_ED25519             = 1;
+    // ECDSA with the input used directly as the message hash; signature is
+    // ASN.1 DER SEQUENCE { r INTEGER, s INTEGER }.
+    SIGNATURE_ALGORITHM_ECDSA_SHA256_ASN1   = 2;
+    // RSASSA-PKCS1-v1_5 with the input used directly as the SHA-256 digest.
+    SIGNATURE_ALGORITHM_RSA_PKCS1V15_SHA256 = 3;
+    // Pure ML-DSA-65 (FIPS 204, not HashML-DSA) with the input as the
+    // message and an empty context string; 3309 bytes.
+    SIGNATURE_ALGORITHM_MLDSA65             = 4;
+    // Pure ML-DSA-87 (FIPS 204, not HashML-DSA) with the input as the
+    // message and an empty context string; 4627 bytes.
+    SIGNATURE_ALGORITHM_MLDSA87             = 5;
+}
+
 // Terminal state of a child workflow at the moment of attestation.
 enum TerminalStatus {
-  TERMINAL_STATUS_UNSPECIFIED = 0;
-  TERMINAL_STATUS_COMPLETED   = 1;
-  TERMINAL_STATUS_FAILED      = 2;
+    TERMINAL_STATUS_UNSPECIFIED = 0;
+    TERMINAL_STATUS_COMPLETED   = 1;
+    TERMINAL_STATUS_FAILED      = 2;
 }
 
 // Terminal state of an activity task at the moment of attestation.
 // Activities have no "terminate" operation, so the space is smaller than
 // TerminalStatus.
 enum ActivityTerminalStatus {
-  ACTIVITY_TERMINAL_STATUS_UNSPECIFIED = 0;
-  ACTIVITY_TERMINAL_STATUS_COMPLETED   = 1;
-  ACTIVITY_TERMINAL_STATUS_FAILED      = 2;
+    ACTIVITY_TERMINAL_STATUS_UNSPECIFIED = 0;
+    ACTIVITY_TERMINAL_STATUS_COMPLETED   = 1;
+    ACTIVITY_TERMINAL_STATUS_FAILED      = 2;
 }
 
 // Inner signed payload for a child workflow completion attestation. The
@@ -157,62 +182,69 @@ enum ActivityTerminalStatus {
 // signs over and what receivers verify against; the bytes are produced
 // once and never re-marshaled.
 message ChildCompletionAttestationPayload {
-  // Parent workflow instance ID. Binds the attestation to a single parent
-  // run, preventing replay by other instances of the same parent workflow
-  // that share a signing key.
-  string parentInstanceId = 1;
+    // Parent workflow instance ID. Binds the attestation to a single parent
+    // run, preventing replay by other instances of the same parent workflow
+    // that share a signing key.
+    string parentInstanceId = 1;
 
-  // taskScheduledId from the parent's ChildWorkflowInstanceCreatedEvent.
-  // Unique within the parent instance; distinguishes multiple invocations
-  // of the same child workflow.
-  int32 parentTaskScheduledId = 2;
+    // taskScheduledId from the parent's ChildWorkflowInstanceCreatedEvent.
+    // Unique within the parent instance; distinguishes multiple invocations
+    // of the same child workflow.
+    int32 parentTaskScheduledId = 2;
 
-  // sha256 commitment to this invocation's input and output. The bytes
-  // fed into the digest are produced by the canonical byte serialization
-  // spec at the top of this file — not by any protobuf marshaler — so
-  // the digest is stable across proto versions, implementations, and
-  // languages. Use terminalStatus to select the output serialization rule
-  // (COMPLETED or FAILED).
-  bytes ioDigest = 3;
+    // sha256 commitment to this invocation's input and output. The bytes
+    // fed into the digest are produced by the canonical byte serialization
+    // spec at the top of this file — not by any protobuf marshaler — so
+    // the digest is stable across proto versions, implementations, and
+    // languages. Use terminalStatus to select the output serialization rule
+    // (COMPLETED or FAILED).
+    bytes ioDigest = 3;
 
-  // sha256 of the DER-encoded X.509 certificate chain bytes of the
-  // signer (leaf first, intermediates concatenated; same byte format
-  // as the `certificate` field of SigningCertificate). Computed directly
-  // over the DER bytes rather than any protobuf envelope, so the digest
-  // is stable across protobuf version changes. The certificate itself
-  // is carried as a companion field on the enclosing event on first
-  // delivery and stored once in the receiver's external certificate
-  // table (ext-sigcert-NNNNNN), looked up by this digest.
-  bytes signerCertDigest = 4;
+    // sha256 of the DER-encoded X.509 certificate chain bytes of the
+    // signer (leaf first, intermediates concatenated; same byte format
+    // as the `certificate` field of SigningCertificate). Computed directly
+    // over the DER bytes rather than any protobuf envelope, so the digest
+    // is stable across protobuf version changes. The certificate itself
+    // is carried as a companion field on the enclosing event on first
+    // delivery and stored once in the receiver's external certificate
+    // table (ext-sigcert-NNNNNN), looked up by this digest.
+    bytes signerCertDigest = 4;
 
-  // Terminal state of the child workflow at the moment of attestation.
-  // Signed so that a verifier reading the attestation from propagated
-  // history can tell whether the child succeeded without relying on the
-  // enclosing event type (Completed vs Failed), which may not be
-  // visible or trustworthy when the attestation is inspected in
-  // isolation.
-  TerminalStatus terminalStatus = 5;
+    // Terminal state of the child workflow at the moment of attestation.
+    // Signed so that a verifier reading the attestation from propagated
+    // history can tell whether the child succeeded without relying on the
+    // enclosing event type (Completed vs Failed), which may not be
+    // visible or trustworthy when the attestation is inspected in
+    // isolation.
+    TerminalStatus terminalStatus = 5;
 
-  // Version of the canonical byte serialization spec used to compute
-  // ioDigest. See the "Versioning" section of the spec block at the top
-  // of this file. Verifiers that don't recognize the value reject the
-  // attestation rather than risk a silent digest mismatch. Current
-  // value: 1.
-  uint32 canonicalSpecVersion = 6;
+    // Version of the canonical byte serialization spec used to compute
+    // ioDigest. See the "Versioning" section of the spec block at the top
+    // of this file. Verifiers that don't recognize the value reject the
+    // attestation rather than risk a silent digest mismatch. Current
+    // value: 1.
+    uint32 canonicalSpecVersion = 6;
 }
 
 // Signed wrapper around ChildCompletionAttestationPayload.
 message ChildCompletionAttestation {
-  // Deterministically serialized form of ChildCompletionAttestationPayload
-  // produced once by the signer. Opaque bytes thereafter; receivers,
-  // storage layers, and verifiers never re-marshal.
-  bytes payload = 1;
+    // Deterministically serialized form of ChildCompletionAttestationPayload
+    // produced once by the signer. Opaque bytes thereafter; receivers,
+    // storage layers, and verifiers never re-marshal.
+    bytes payload = 1;
 
-  // Cryptographic signature over sha256(payload) using the private key
-  // corresponding to the certificate whose digest is in the payload's
-  // signerCertDigest field. Signature format follows the same rules as
-  // HistorySignature.signature.
-  bytes signature = 2;
+    // Cryptographic signature over sha256(payload) using the private key
+    // corresponding to the certificate whose digest is in the payload's
+    // signerCertDigest field. Signature format follows the same rules as
+    // HistorySignature.signature.
+    bytes signature = 2;
+
+    // Algorithm that produced `signature`. Same rules as
+    // HistorySignature.algorithm: set by the signer from its certificate's
+    // key type, rejected by verifiers when set and different from that key
+    // type, unset on attestations written before this field existed. Not
+    // covered by the signature.
+    SignatureAlgorithm algorithm = 3;
 }
 
 // Inner signed payload for an activity completion attestation. Activities
@@ -221,50 +253,54 @@ message ChildCompletionAttestation {
 // app's SPIFFE identity; a compromised app can attest only to activities
 // it hosts, not to activities hosted on other apps.
 message ActivityCompletionAttestationPayload {
-  // Parent workflow instance ID that scheduled the activity.
-  string parentInstanceId = 1;
+    // Parent workflow instance ID that scheduled the activity.
+    string parentInstanceId = 1;
 
-  // taskScheduledId from the parent's TaskScheduledEvent. Unique within
-  // the parent instance.
-  int32 parentTaskScheduledId = 2;
+    // taskScheduledId from the parent's TaskScheduledEvent. Unique within
+    // the parent instance.
+    int32 parentTaskScheduledId = 2;
 
-  // Activity name from the parent's TaskScheduledEvent. Explicit because
-  // no separate creation event binds it in the parent's history the way
-  // ChildWorkflowInstanceCreatedEvent does for child workflows.
-  string activityName = 3;
+    // Activity name from the parent's TaskScheduledEvent. Explicit because
+    // no separate creation event binds it in the parent's history the way
+    // ChildWorkflowInstanceCreatedEvent does for child workflows.
+    string activityName = 3;
 
-  // sha256 commitment to this invocation's input and output. See the
-  // canonical byte serialization spec at the top of this file. Use
-  // terminalStatus (ACTIVITY_TERMINAL_STATUS_COMPLETED or _FAILED) to
-  // select the output serialization rule.
-  bytes ioDigest = 4;
+    // sha256 commitment to this invocation's input and output. See the
+    // canonical byte serialization spec at the top of this file. Use
+    // terminalStatus (ACTIVITY_TERMINAL_STATUS_COMPLETED or _FAILED) to
+    // select the output serialization rule.
+    bytes ioDigest = 4;
 
-  // sha256 of the DER-encoded X.509 certificate chain bytes of the
-  // activity executor's signer. Same semantics and storage behavior as
-  // ChildCompletionAttestationPayload.signerCertDigest.
-  bytes signerCertDigest = 5;
+    // sha256 of the DER-encoded X.509 certificate chain bytes of the
+    // activity executor's signer. Same semantics and storage behavior as
+    // ChildCompletionAttestationPayload.signerCertDigest.
+    bytes signerCertDigest = 5;
 
-  // Terminal state of the activity at the moment of attestation.
-  ActivityTerminalStatus terminalStatus = 6;
+    // Terminal state of the activity at the moment of attestation.
+    ActivityTerminalStatus terminalStatus = 6;
 
-  // Version of the canonical byte serialization spec used to compute
-  // ioDigest. See the "Versioning" section of the spec block at the top
-  // of this file. Verifiers that don't recognize the value reject the
-  // attestation rather than risk a silent digest mismatch. Current
-  // value: 1.
-  uint32 canonicalSpecVersion = 7;
+    // Version of the canonical byte serialization spec used to compute
+    // ioDigest. See the "Versioning" section of the spec block at the top
+    // of this file. Verifiers that don't recognize the value reject the
+    // attestation rather than risk a silent digest mismatch. Current
+    // value: 1.
+    uint32 canonicalSpecVersion = 7;
 }
 
 // Signed wrapper around ActivityCompletionAttestationPayload.
 message ActivityCompletionAttestation {
-  // Deterministically serialized form of
-  // ActivityCompletionAttestationPayload produced once by the signer.
-  // Opaque bytes thereafter; receivers, storage layers, and verifiers
-  // never re-marshal.
-  bytes payload = 1;
+    // Deterministically serialized form of
+    // ActivityCompletionAttestationPayload produced once by the signer.
+    // Opaque bytes thereafter; receivers, storage layers, and verifiers
+    // never re-marshal.
+    bytes payload = 1;
 
-  // Cryptographic signature over sha256(payload).
-  bytes signature = 2;
+    // Cryptographic signature over sha256(payload).
+    bytes signature = 2;
+
+    // Algorithm that produced `signature`. See
+    // ChildCompletionAttestation.algorithm.
+    SignatureAlgorithm algorithm = 3;
 }
 
 // A foreign signer's X.509 certificate; one belonging to another workflow
@@ -279,14 +315,14 @@ message ActivityCompletionAttestation {
 // within a run is performed by in-memory digest→index lookup built at
 // load time.
 message ExternalSigningCertificate {
-  // sha256 of the DER-encoded X.509 certificate chain bytes (the value
-  // in `certificate` below). Also the primary lookup key used by
-  // attestations' signerCertDigest fields. Stored explicitly so
-  // load-time index construction and post-load integrity checks do not
-  // have to re-hash every entry.
-  bytes digest = 1;
+    // sha256 of the DER-encoded X.509 certificate chain bytes (the value
+    // in `certificate` below). Also the primary lookup key used by
+    // attestations' signerCertDigest fields. Stored explicitly so
+    // load-time index construction and post-load integrity checks do not
+    // have to re-hash every entry.
+    bytes digest = 1;
 
-  // Same byte format as SigningCertificate.certificate: DER-encoded
-  // X.509 chain, leaf first, intermediates concatenated.
-  bytes certificate = 2;
+    // Same byte format as SigningCertificate.certificate: DER-encoded
+    // X.509 chain, leaf first, intermediates concatenated.
+    bytes certificate = 2;
 }

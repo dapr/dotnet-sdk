@@ -22,6 +22,7 @@ public sealed class StartWorkflowOptionsBuilder
 {
     private string? _instanceId;
     private DateTimeOffset? _startAt;
+    private WorkflowPriorityLevel _priority;
 
     /// <summary>
     /// Sets the instance ID for the workflow.
@@ -51,9 +52,19 @@ public sealed class StartWorkflowOptionsBuilder
     }
 
     /// <summary>
+    /// Sets the priority level the workflow starts with.
+    /// </summary>
+    public StartWorkflowOptionsBuilder WithPriority(WorkflowPriorityLevel priority)
+    {
+        _priority = priority;
+        return this;
+    }
+
+    /// <summary>
     /// Builds the <see cref="StartWorkflowOptions"/>.
     /// </summary>
-    public StartWorkflowOptions Build() => new StartWorkflowOptions() { InstanceId = _instanceId, StartAt = _startAt };
+    public StartWorkflowOptions Build() =>
+        new StartWorkflowOptions() { InstanceId = _instanceId, StartAt = _startAt, Priority = _priority };
 
     /// <summary>
     /// Implicit conversion to <see cref="StartWorkflowOptions"/>.

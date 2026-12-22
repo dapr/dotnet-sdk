@@ -37,6 +37,23 @@ internal static class ProtoConverters
         };
 
     /// <summary>
+    /// Converts a <see cref="WorkflowPriorityLevel"/> to its proto form, or to <c>null</c> for
+    /// <see cref="WorkflowPriorityLevel.Unspecified"/>, which leaves the level to the runtime.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not one <see cref="WorkflowPriorityLevel"/> defines.</exception>
+    public static Priority? ToPriority(WorkflowPriorityLevel level, string paramName) =>
+        level switch
+        {
+            WorkflowPriorityLevel.Unspecified => null,
+            WorkflowPriorityLevel.Background => new Priority { PriorityLevel = PriorityLevel.Background },
+            WorkflowPriorityLevel.Low => new Priority { PriorityLevel = PriorityLevel.Low },
+            WorkflowPriorityLevel.Normal => new Priority { PriorityLevel = PriorityLevel.Normal },
+            WorkflowPriorityLevel.High => new Priority { PriorityLevel = PriorityLevel.High },
+            WorkflowPriorityLevel.Critical => new Priority { PriorityLevel = PriorityLevel.Critical },
+            _ => throw new ArgumentOutOfRangeException(paramName, level, "Unknown workflow priority level."),
+        };
+
+    /// <summary>
     /// Converts the proto runtime status enum to <see cref="WorkflowRuntimeStatus"/>.
     /// </summary>
     public static WorkflowRuntimeStatus ToRuntimeStatus(OrchestrationStatus status)

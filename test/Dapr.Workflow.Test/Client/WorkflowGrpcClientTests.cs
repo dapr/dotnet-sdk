@@ -200,6 +200,69 @@ public class WorkflowGrpcClientTests
     }
 
     [Fact]
+    public async Task ScheduleNewWorkflowAsync_ShouldLeavePriorityUnset_WhenNotSpecified()
+    {
+        var serializer = new StubSerializer { SerializeResult = "" };
+
+        CreateInstanceRequest? capturedRequest = null;
+
+        var grpcClientMock = CreateGrpcClientMock();
+        grpcClientMock
+            .Setup(x => x.StartInstanceAsync(It.IsAny<CreateInstanceRequest>(), It.IsAny<CallOptions>()))
+            .Callback<CreateInstanceRequest, CallOptions>((r, _) => capturedRequest = r)
+            .Returns(CreateAsyncUnaryCall(new CreateInstanceResponse { InstanceId = "returned" }));
+
+        var client = new WorkflowGrpcClient(grpcClientMock.Object, NullLogger<WorkflowGrpcClient>.Instance, serializer);
+
+        await client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { InstanceId = "i" }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(capturedRequest);
+        Assert.Null(capturedRequest!.Priority);
+    }
+
+    [Fact]
+    public async Task ScheduleNewWorkflowAsync_ShouldSetPriority_WhenSpecified()
+    {
+        var serializer = new StubSerializer { SerializeResult = "" };
+
+        CreateInstanceRequest? capturedRequest = null;
+
+        var grpcClientMock = CreateGrpcClientMock();
+        grpcClientMock
+            .Setup(x => x.StartInstanceAsync(It.IsAny<CreateInstanceRequest>(), It.IsAny<CallOptions>()))
+            .Callback<CreateInstanceRequest, CallOptions>((r, _) => capturedRequest = r)
+            .Returns(CreateAsyncUnaryCall(new CreateInstanceResponse { InstanceId = "returned" }));
+
+        var client = new WorkflowGrpcClient(grpcClientMock.Object, NullLogger<WorkflowGrpcClient>.Instance, serializer);
+
+        await client.ScheduleNewWorkflowAsync("MyWorkflow", input: null,
+            options: new StartWorkflowOptions { InstanceId = "i", Priority = WorkflowPriorityLevel.Background },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(capturedRequest);
+        Assert.NotNull(capturedRequest!.Priority);
+        Assert.Equal(PriorityLevel.Background, capturedRequest.Priority.PriorityLevel);
+    }
+
+    [Fact]
+    public async Task ScheduleNewWorkflowAsync_ShouldThrowAndNotStart_WhenPriorityIsUnknown()
+    {
+        var serializer = new StubSerializer { SerializeResult = "" };
+
+        var grpcClientMock = CreateGrpcClientMock();
+        var client = new WorkflowGrpcClient(grpcClientMock.Object, NullLogger<WorkflowGrpcClient>.Instance, serializer);
+
+        var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ScheduleNewWorkflowAsync(
+            "MyWorkflow", input: null,
+            options: new StartWorkflowOptions { InstanceId = "i", Priority = (WorkflowPriorityLevel)42 },
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("options", ex.ParamName);
+        grpcClientMock.Verify(
+            x => x.StartInstanceAsync(It.IsAny<CreateInstanceRequest>(), It.IsAny<CallOptions>()), Times.Never);
+    }
+
+    [Fact]
     public async Task ScheduleNewWorkflowAsync_ShouldSetParentTraceContext_WhenActivityCurrentIsW3C()
     {
         var serializer = new StubSerializer { SerializeResult = "" };

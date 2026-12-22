@@ -193,8 +193,7 @@ internal sealed class WorkflowPayloadHandler(
     {
         foreach (var action in response.Actions)
         {
-            var router = action.ScheduleTask?.Router ?? action.CreateChildWorkflow?.Router ??
-                         action.CreateDetachedWorkflow?.Router ?? action.Router;
+            var router = action.Router;
             var requireInline = _inlineCallInputs.TryGetValue(action.Id, out var configured)
                 ? configured
                 : !string.IsNullOrWhiteSpace(router?.TargetAppID) &&

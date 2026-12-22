@@ -904,6 +904,107 @@ public class WorkflowWorkerTests
     }
 
     [Fact]
+    public async Task HandleWorkflowResponseAsync_ShouldNotRescheduleDetachedWorkflow_OnRerunUnderNewInstanceId()
+    {
+        var sp = new ServiceCollection().BuildServiceProvider();
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var factory = new StubWorkflowsFactory();
+
+        factory.AddWorkflow("Parent", new InlineWorkflow(
+            inputType: typeof(object),
+            run: async (ctx, _) =>
+            {
+                await ctx.CallActivityAsync<string>("Before");
+                var detachedId = await ctx.ScheduleNewDetachedWorkflowAsync(
+                    "DetachedWorkflow", ctx.NewGuid().ToString("N"));
+                return await ctx.CallActivityAsync<string>("After", detachedId);
+            }));
+
+        var worker = new WorkflowWorker(
+            CreateGrpcClientMock().Object,
+            factory,
+            NullLoggerFactory.Instance,
+            serializer,
+            sp);
+
+        HistoryEvent[] beforeCompleted =
+        [
+            new() { ExecutionStarted = new() { Name = "Parent", Input = "" } },
+            new() { EventId = 0, TaskScheduled = new() { Name = "Before" } },
+            new() { TaskCompleted = new() { TaskScheduledId = 0, Result = "\"ok\"" } }
+        ];
+
+        var original = await InvokeHandleWorkflowResponseAsync(worker, new WorkflowRequest
+        {
+            InstanceId = "original", PastEvents = { beforeCompleted }
+        });
+
+        var spawn = Assert.Single(original.Actions, a => a.CreateDetachedWorkflow is not null);
+        var originalDetachedId = spawn.CreateDetachedWorkflow.InstanceId;
+
+        // A rerun from the "After" activity keeps the spawn in history and replays it under a new instance ID.
+        var rerun = await InvokeHandleWorkflowResponseAsync(worker, new WorkflowRequest
+        {
+            InstanceId = "rerun",
+            PastEvents =
+            {
+                beforeCompleted,
+                new HistoryEvent
+                {
+                    EventId = spawn.Id,
+                    DetachedWorkflowInstanceCreated = new() { InstanceId = originalDetachedId }
+                }
+            }
+        });
+
+        var after = Assert.Single(rerun.Actions).ScheduleTask;
+        Assert.Equal("After", after.Name);
+        Assert.Equal($"\"{originalDetachedId}\"", after.Input);
+    }
+
+    [Fact]
+    public async Task HandleWorkflowResponseAsync_ShouldNotRescheduleDetachedWorkflow_OnRerunWithFixedInstanceId()
+    {
+        var sp = new ServiceCollection().BuildServiceProvider();
+        var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var factory = new StubWorkflowsFactory();
+
+        factory.AddWorkflow("Parent", new InlineWorkflow(
+            inputType: typeof(object),
+            run: async (ctx, _) =>
+            {
+                await ctx.CallActivityAsync<string>("Before");
+                await ctx.ScheduleNewDetachedWorkflowAsync("DetachedWorkflow", "fixed-detached-id");
+                return await ctx.CallActivityAsync<string>("After");
+            }));
+
+        var worker = new WorkflowWorker(
+            CreateGrpcClientMock().Object,
+            factory,
+            NullLoggerFactory.Instance,
+            serializer,
+            sp);
+
+        var rerun = await InvokeHandleWorkflowResponseAsync(worker, new WorkflowRequest
+        {
+            InstanceId = "rerun",
+            PastEvents =
+            {
+                new HistoryEvent { ExecutionStarted = new() { Name = "Parent", Input = "" } },
+                new HistoryEvent { EventId = 0, TaskScheduled = new() { Name = "Before" } },
+                new HistoryEvent { TaskCompleted = new() { TaskScheduledId = 0, Result = "\"ok\"" } },
+                new HistoryEvent
+                {
+                    EventId = 1,
+                    DetachedWorkflowInstanceCreated = new() { InstanceId = "fixed-detached-id" }
+                }
+            }
+        });
+
+        Assert.Equal("After", Assert.Single(rerun.Actions).ScheduleTask.Name);
+    }
+
+    [Fact]
     public async Task CallChildWorkflowAsync_ShouldOnlyCompleteAfterCreation_WhenCompletionArrivesFirst()
     {
         var serializer = new JsonDaprSerializer(new JsonSerializerOptions(JsonSerializerDefaults.Web));
