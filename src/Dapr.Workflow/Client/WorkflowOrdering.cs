@@ -17,6 +17,9 @@ namespace Dapr.Workflow.Client;
 /// Queues a new workflow behind the other workflows of its app started with the same key: it stays pending and runs
 /// only once each workflow started before it under the key has finished.
 /// </summary>
+/// <remarks>
+/// Ordering needs Dapr 1.20 or later. An older runtime ignores it and starts the workflow straight away.
+/// </remarks>
 /// <param name="Key">Names the queue: letters, digits, '-' and '_', at most 64 of them.</param>
 /// <param name="OnPredecessorFailure">
 /// What the workflow does when the workflow before it under the key did not complete successfully.
