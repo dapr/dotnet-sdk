@@ -48,13 +48,16 @@ internal sealed class WorkflowGrpcClient(
         CancellationToken cancellationToken = default)
     {
         var instanceId = options?.InstanceId ?? Guid.NewGuid().ToString();
+        // Rejects an unknown level before the input is serialized, which can store a payload.
+        var priority = ProtoConverters.ToPriority(options?.Priority ?? WorkflowPriorityLevel.Unspecified, nameof(options));
         
         var request = new grpc.CreateInstanceRequest
         {
             InstanceId = instanceId,
             Name = workflowName,
             Input = await SerializeNewWorkflowInputAsync(input, instanceId, workflowName, cancellationToken),
-            ParentTraceContext = CreateParentTraceContext()
+            ParentTraceContext = CreateParentTraceContext(),
+            Priority = priority
         };
         
         // Add the scheduled start time if specified

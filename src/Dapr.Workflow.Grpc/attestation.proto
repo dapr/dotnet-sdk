@@ -42,8 +42,10 @@ option go_package = "/api/protos";
 // stored bytes are preserved.
 //
 // The signature covers sha256(payload). Algorithm is determined by the
-// signer certificate's key type (Ed25519, ECDSA, RSA), same rules as
-// HistorySignature.signature in backend_service.proto.
+// signer certificate's key type (Ed25519, ECDSA, RSA, ML-DSA-65,
+// ML-DSA-87), same rules as HistorySignature.signature in
+// backend_service.proto. The wrapper's `algorithm` field records it
+// explicitly.
 
 // ============================================================================
 // Canonical byte serialization for ioDigest
@@ -136,6 +138,29 @@ option go_package = "/api/protos";
 //     since expired. This mirrors how HistorySignature itself is checked
 //     against the last event in its signed range.
 
+// Algorithm that produced a signature in HistorySignature (see
+// backend_service.proto) or in an attestation wrapper. The value must agree
+// with the key type of the signer's leaf certificate. In every case the
+// message handed to the algorithm is the 32-byte SHA-256 signature input.
+enum SignatureAlgorithm {
+    // Not recorded (signatures written before this field existed). The
+    // algorithm is the one implied by the certificate's key type.
+    SIGNATURE_ALGORITHM_UNSPECIFIED         = 0;
+    // Pure Ed25519 (RFC 8032) over the input.
+    SIGNATURE_ALGORITHM_ED25519             = 1;
+    // ECDSA with the input used directly as the message hash; signature is
+    // ASN.1 DER SEQUENCE { r INTEGER, s INTEGER }.
+    SIGNATURE_ALGORITHM_ECDSA_SHA256_ASN1   = 2;
+    // RSASSA-PKCS1-v1_5 with the input used directly as the SHA-256 digest.
+    SIGNATURE_ALGORITHM_RSA_PKCS1V15_SHA256 = 3;
+    // Pure ML-DSA-65 (FIPS 204, not HashML-DSA) with the input as the
+    // message and an empty context string; 3309 bytes.
+    SIGNATURE_ALGORITHM_MLDSA65             = 4;
+    // Pure ML-DSA-87 (FIPS 204, not HashML-DSA) with the input as the
+    // message and an empty context string; 4627 bytes.
+    SIGNATURE_ALGORITHM_MLDSA87             = 5;
+}
+
 // Terminal state of a child workflow at the moment of attestation.
 enum TerminalStatus {
     TERMINAL_STATUS_UNSPECIFIED = 0;
@@ -213,6 +238,13 @@ message ChildCompletionAttestation {
     // signerCertDigest field. Signature format follows the same rules as
     // HistorySignature.signature.
     bytes signature = 2;
+
+    // Algorithm that produced `signature`. Same rules as
+    // HistorySignature.algorithm: set by the signer from its certificate's
+    // key type, rejected by verifiers when set and different from that key
+    // type, unset on attestations written before this field existed. Not
+    // covered by the signature.
+    SignatureAlgorithm algorithm = 3;
 }
 
 // Inner signed payload for an activity completion attestation. Activities
@@ -265,6 +297,10 @@ message ActivityCompletionAttestation {
 
     // Cryptographic signature over sha256(payload).
     bytes signature = 2;
+
+    // Algorithm that produced `signature`. See
+    // ChildCompletionAttestation.algorithm.
+    SignatureAlgorithm algorithm = 3;
 }
 
 // A foreign signer's X.509 certificate; one belonging to another workflow

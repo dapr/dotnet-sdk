@@ -22,6 +22,49 @@ namespace Dapr.Workflow.Test.Client;
 public class ProtoConvertersTests
 {
     [Theory]
+    [InlineData(WorkflowPriorityLevel.Background, PriorityLevel.Background)]
+    [InlineData(WorkflowPriorityLevel.Low, PriorityLevel.Low)]
+    [InlineData(WorkflowPriorityLevel.Normal, PriorityLevel.Normal)]
+    [InlineData(WorkflowPriorityLevel.High, PriorityLevel.High)]
+    [InlineData(WorkflowPriorityLevel.Critical, PriorityLevel.Critical)]
+    public void ToPriority_ShouldMapEachLevel_ToTheProtoLevel(WorkflowPriorityLevel level, PriorityLevel expected)
+    {
+        var priority = ProtoConverters.ToPriority(level, "options");
+
+        Assert.NotNull(priority);
+        Assert.True(priority.HasPriorityLevel);
+        Assert.Equal(expected, priority.PriorityLevel);
+    }
+
+    [Fact]
+    public void ToPriority_ShouldCoverEveryDefinedLevel()
+    {
+        foreach (var level in System.Enum.GetValues<WorkflowPriorityLevel>())
+        {
+            var priority = ProtoConverters.ToPriority(level, "options");
+
+            Assert.Equal((int)level, (int)(priority?.PriorityLevel ?? PriorityLevel.Unspecified));
+        }
+    }
+
+    [Fact]
+    public void ToPriority_ShouldReturnNull_ForUnspecified()
+    {
+        Assert.Null(ProtoConverters.ToPriority(WorkflowPriorityLevel.Unspecified, "options"));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(6)]
+    public void ToPriority_ShouldThrow_ForAnUnknownLevel(int level)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ProtoConverters.ToPriority((WorkflowPriorityLevel)level, "options"));
+
+        Assert.Equal("options", ex.ParamName);
+    }
+
+    [Theory]
     [InlineData(OrchestrationStatus.Running, WorkflowRuntimeStatus.Running)]
     [InlineData(OrchestrationStatus.Completed, WorkflowRuntimeStatus.Completed)]
     [InlineData(OrchestrationStatus.ContinuedAsNew, WorkflowRuntimeStatus.ContinuedAsNew)]

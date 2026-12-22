@@ -72,8 +72,6 @@ enum PriorityLevel {
 // Priority orders a workflow's work against other waiting work.
 message Priority {
     optional PriorityLevel priorityLevel = 1;
-    // fairnessWeight is 1 to 1000.
-    optional uint32 fairnessWeight = 2;
 }
 
 message TaskRouter {

@@ -77,7 +77,9 @@ public interface IWorkflowContext
     /// <param name="instanceId">The instance ID, or null to generate a deterministic ID.</param>
     /// <param name="input">The input value or reference.</param>
     /// <param name="startTime">The scheduled start time, or null to start immediately.</param>
-    /// <param name="options">Routing and payload options. Retry policies and history propagation are not supported.</param>
+    /// <param name="options">
+    /// Routing, payload and priority options. Retry policies and history propagation are not supported.
+    /// </param>
     /// <returns>The scheduled instance ID.</returns>
     Task<string> ScheduleNewDetachedWorkflowAsync(
         string workflowName, string? instanceId, object? input, DateTimeOffset? startTime,

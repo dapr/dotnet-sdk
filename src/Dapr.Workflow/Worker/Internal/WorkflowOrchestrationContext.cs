@@ -208,6 +208,9 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
     public override async Task<T> CallActivityAsync<T>(string name, object? input = null,
         WorkflowTaskOptions? options = null)
     {
+        // Rejects an unknown level before the call takes a sequence number.
+        _ = ToPriority(options);
+
         if (options?.RetryPolicy is { } retryPolicy)
         {
             var attemptOptions = options with { RetryPolicy = null };
@@ -264,7 +267,8 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         {
             Name = name,
             Input = SnapshotCallInput(input, options, taskId, PayloadKind.ActivityInput, name),
-            TaskExecutionId = taskExecutionId
+            TaskExecutionId = taskExecutionId,
+            Priority = ToPriority(options)
         };
 
         var activityPropagationScope = options?.PropagationScope ?? HistoryPropagationScope.None;
@@ -495,6 +499,9 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
     public override async Task<TResult> CallChildWorkflowAsync<TResult>(string workflowName, object? input = null,
         ChildWorkflowTaskOptions? options = null)
     {
+        // Rejects an unknown level before the call takes a GUID or a sequence number.
+        _ = ToPriority(options);
+
         if (options?.RetryPolicy is { } retryPolicy)
         {
             // First-child rule: capture the first child's instance ID for the entire retry chain.
@@ -534,7 +541,8 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         {
             Name = workflowName,
             InstanceId = childInstanceId,
-            Input = SnapshotCallInput(input, options, taskId, PayloadKind.ChildWorkflowInput, workflowName)
+            Input = SnapshotCallInput(input, options, taskId, PayloadKind.ChildWorkflowInput, workflowName),
+            Priority = ToPriority(options)
         };
 
         // Retry attempts (2nd onward) link back to the first attempt of the chain.
@@ -600,6 +608,8 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
             throw new ArgumentException("Detached workflows do not support retries or history propagation.", nameof(options));
         }
 
+        var priority = ToPriority(options);
+
         var requestedInstanceId = instanceId ?? NewGuid().ToString();
         ArgumentException.ThrowIfNullOrWhiteSpace(requestedInstanceId, nameof(instanceId));
 
@@ -640,7 +650,8 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
         {
             Name = workflowName,
             InstanceId = detachedInstanceId,
-            Input = SnapshotCallInput(input, options, taskId, PayloadKind.WorkflowInput, workflowName)
+            Input = SnapshotCallInput(input, options, taskId, PayloadKind.WorkflowInput, workflowName),
+            Priority = priority
         };
 
         if (startTime is { } scheduledStart)
@@ -1239,6 +1250,9 @@ internal sealed class WorkflowOrchestrationContext : WorkflowContext, IWorkflowF
 
         return Snapshot(input);
     }
+
+    private static Priority? ToPriority(WorkflowTaskOptions? options) =>
+        ProtoConverters.ToPriority(options?.Priority ?? WorkflowPriorityLevel.Unspecified, nameof(options));
 
     /// <summary>
     /// Creates a router when both the source and destination app IDs are available.

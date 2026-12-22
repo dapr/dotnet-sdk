@@ -27,6 +27,18 @@ public class StartWorkflowOptionsBuilderTests
         Assert.NotNull(options);
         Assert.Null(options.InstanceId);
         Assert.Null(options.StartAt);
+        Assert.Equal(WorkflowPriorityLevel.Unspecified, options.Priority);
+    }
+
+    [Fact]
+    public void WithPriority_ShouldSetPriority_OnBuiltOptions()
+    {
+        var builder = new StartWorkflowOptionsBuilder()
+            .WithPriority(WorkflowPriorityLevel.High);
+
+        var options = builder.Build();
+
+        Assert.Equal(WorkflowPriorityLevel.High, options.Priority);
     }
 
     [Fact]
@@ -92,8 +104,10 @@ public class StartWorkflowOptionsBuilderTests
 
         var returned1 = builder.WithInstanceId("x");
         var returned2 = builder.StartAt(DateTimeOffset.UtcNow);
+        var returned3 = builder.WithPriority(WorkflowPriorityLevel.Low);
 
         Assert.Same(builder, returned1);
         Assert.Same(builder, returned2);
+        Assert.Same(builder, returned3);
     }
 }

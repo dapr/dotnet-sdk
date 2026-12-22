@@ -36,4 +36,15 @@ public sealed class StartWorkflowOptions
     /// this value improves throughput when creating many workflows.
     /// </remarks>
     public DateTimeOffset? StartAt { get; set; }
+
+    /// <summary>
+    /// Gets or sets the priority level the workflow starts with.
+    /// </summary>
+    /// <remarks>
+    /// The level orders the workflow's turns, and its activities and child workflows inherit it unless their
+    /// call asks for another. With <see cref="WorkflowPriorityLevel.Unspecified"/>, the default, the workflow takes
+    /// the level the Dapr Configuration sets for it, if any. A level that <see cref="WorkflowPriorityLevel"/> does
+    /// not define is rejected with an <see cref="ArgumentOutOfRangeException"/>.
+    /// </remarks>
+    public WorkflowPriorityLevel Priority { get; set; }
 }

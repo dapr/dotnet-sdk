@@ -61,6 +61,18 @@ public record WorkflowTaskOptions(
     }
 
     /// <summary>
+    /// Gets the priority level asked for the scheduled activity, child workflow or detached workflow.
+    /// </summary>
+    /// <remarks>
+    /// With <see cref="WorkflowPriorityLevel.Unspecified"/>, the default, an activity or child workflow runs at the
+    /// calling workflow's level and a detached workflow inherits no level. A level that
+    /// <see cref="WorkflowPriorityLevel"/> does not define is rejected with an
+    /// <see cref="System.ArgumentOutOfRangeException"/> when the call is made. Requires a Dapr runtime that reads
+    /// per-call priority levels; an older runtime ignores it.
+    /// </remarks>
+    public WorkflowPriorityLevel Priority { get; init; }
+
+    /// <summary>
     /// Returns a new <see cref="WorkflowTaskOptions"/> with the specified history propagation scope.
     /// </summary>
     /// <param name="scope">The propagation scope to apply.</param>

@@ -58,6 +58,9 @@ message TaskScheduledEvent {
     // Persisted on the event so rerun can re-issue the task with the same
     // scope after the action has been discarded.
     optional HistoryPropagationScope historyPropagationScope = 7;
+
+    // The caller's priority for this activity. Unset inherits the workflow's.
+    optional Priority priority = 8;
 }
 
 message TaskCompletedEvent {
@@ -115,6 +118,14 @@ message ChildWorkflowInstanceCreatedEvent {
     // retryParentInstanceInfo.instanceID when present, otherwise on this
     // event's own instanceId.
     optional RetryParentInstanceInfo retryParentInstanceInfo = 8;
+
+    // Tags the child workflow was started with: the calling workflow's tags
+    // that CreateChildWorkflowAction.inheritedTags named. Persisted on the
+    // event so rerun can re-issue the child with the same tags.
+    map<string, string> tags = 9;
+
+    // The caller's priority for the child. Unset inherits the parent's.
+    optional Priority priority = 10;
 }
 
 message ChildWorkflowInstanceCompletedEvent {
@@ -166,6 +177,8 @@ message DetachedWorkflowInstanceCreatedEvent {
     // version of the spawned workflow, copied from
     // CreateDetachedWorkflowAction.version. Absent when the action set none.
     google.protobuf.StringValue version = 3;
+    // The caller's priority, copied from CreateDetachedWorkflowAction.priority.
+    optional Priority priority = 4;
 }
 
 // Indicates the timer was created by a createTimer call with no special origin.

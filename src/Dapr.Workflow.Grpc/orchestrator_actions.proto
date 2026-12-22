@@ -24,6 +24,9 @@ message ScheduleTaskAction {
 
     // History propagation scope. Absent/SCOPE_NONE = no propagation.
     optional HistoryPropagationScope historyPropagationScope = 6;
+
+    // The caller's priority for this activity. Unset inherits the workflow's.
+    optional Priority priority = 7;
 }
 
 message CreateChildWorkflowAction {
@@ -45,6 +48,16 @@ message CreateChildWorkflowAction {
     // attempts by grouping on retryParentInstanceInfo.instanceID when present,
     // otherwise on the created instance's own instanceId.
     optional RetryParentInstanceInfo retryParentInstanceInfo = 7;
+
+    // Names tags of the calling workflow's ExecutionStartedEvent that the
+    // child's ExecutionStartedEvent carries too, with the caller's values. A
+    // name the caller has no tag for is skipped. Without it the child starts
+    // with no tags. The runtime records the tags it copied on the resulting
+    // ChildWorkflowInstanceCreatedEvent.
+    repeated string inheritedTags = 8;
+
+    // The caller's priority for the child. Unset inherits the parent's.
+    optional Priority priority = 9;
 }
 
 // CreateDetachedWorkflowAction creates a new, detached workflow instance from
@@ -77,6 +90,9 @@ message CreateDetachedWorkflowAction {
     // Field 9 was a TaskRouter that was never read by the runtime. Routing
     // is carried by the enclosing WorkflowAction.router instead.
     reserved 9;
+
+    // The caller's priority for the detached workflow. Unset inherits nothing.
+    optional Priority priority = 10;
 }
 
 message CreateTimerAction {
