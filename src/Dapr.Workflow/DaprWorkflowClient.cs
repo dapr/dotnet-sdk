@@ -389,7 +389,9 @@ public sealed class DaprWorkflowClient : IDaprWorkflowClient
     /// </param>
     /// <param name="instanceIdPrefix">
     /// When set, only instance IDs starting with it are returned, such as the runs of a workflow schedule
-    /// (<c>"&lt;schedule name&gt;_"</c>).
+    /// (<c>"&lt;name&gt;_&lt;owner&gt;_"</c>, see <see cref="WorkflowSchedule"/>). A page can then hold fewer IDs
+    /// than <paramref name="pageSize"/>, or none, while it still has a continuation token, so follow the token to
+    /// the end.
     /// </param>
     /// <param name="cancellation">Token to cancel the list operation.</param>
     /// <returns>

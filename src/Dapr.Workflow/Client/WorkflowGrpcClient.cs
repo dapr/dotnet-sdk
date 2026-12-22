@@ -335,10 +335,18 @@ internal sealed class WorkflowGrpcClient(
         var grpcCallOptions = CreateCallOptions(cancellationToken);
         var response = await grpcClient.ListInstanceIDsAsync(request, grpcCallOptions);
 
-        logger.LogListInstanceIds(response.InstanceIds.Count);
+        IEnumerable<string> instanceIds = response.InstanceIds;
+        if (instanceIdPrefix is { Length: > 0 } prefix)
+        {
+            // A sidecar older than 1.20 ignores instanceIdPrefix and returns every ID.
+            instanceIds = instanceIds.Where(id => id.StartsWith(prefix, StringComparison.Ordinal));
+        }
+
+        var page = instanceIds.ToList().AsReadOnly();
+        logger.LogListInstanceIds(page.Count);
 
         return new WorkflowInstancePage(
-            response.InstanceIds.ToList().AsReadOnly(),
+            page,
             response.HasContinuationToken ? response.ContinuationToken : null);
     }
 

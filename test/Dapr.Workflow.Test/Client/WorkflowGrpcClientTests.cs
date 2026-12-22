@@ -615,7 +615,7 @@ public class WorkflowGrpcClientTests
             .Callback<ListInstanceIDsRequest, CallOptions>((r, _) => captured = r)
             .Returns(CreateAsyncUnaryCall(new ListInstanceIDsResponse
             {
-                InstanceIds = { "id1", "id2", "id3" },
+                InstanceIds = { "sched_1", "sched_2", "sched_3" },
                 ContinuationToken = "next-page"
             }));
 
@@ -628,9 +628,38 @@ public class WorkflowGrpcClientTests
         Assert.Equal("prev-token", captured!.ContinuationToken);
         Assert.Equal(3u, captured.PageSize);
         Assert.Equal("sched_", captured.InstanceIdPrefix);
-        Assert.Equal(3, result.InstanceIds.Count);
-        Assert.Equal("id1", result.InstanceIds[0]);
+        Assert.Equal(["sched_1", "sched_2", "sched_3"], result.InstanceIds);
         Assert.Equal("next-page", result.ContinuationToken);
+    }
+
+    [Fact]
+    public async Task ListInstanceIdsAsync_ShouldFilterByPrefix_WhenSidecarIgnoresIt()
+    {
+        var serializer = new StubSerializer();
+
+        var grpcClientMock = CreateGrpcClientMock();
+        grpcClientMock
+            .SetupSequence(x => x.ListInstanceIDsAsync(It.IsAny<ListInstanceIDsRequest>(), It.IsAny<CallOptions>()))
+            .Returns(CreateAsyncUnaryCall(new ListInstanceIDsResponse
+            {
+                InstanceIds = { "sched_1", "order-1", "Sched_2", "sched_2" },
+                ContinuationToken = "page-2"
+            }))
+            .Returns(CreateAsyncUnaryCall(new ListInstanceIDsResponse
+            {
+                InstanceIds = { "order-2" },
+                ContinuationToken = "page-3"
+            }));
+
+        var client = new WorkflowGrpcClient(grpcClientMock.Object, NullLogger<WorkflowGrpcClient>.Instance, serializer);
+
+        var first = await client.ListInstanceIdsAsync(null, null, "sched_", TestContext.Current.CancellationToken);
+        Assert.Equal(["sched_1", "sched_2"], first.InstanceIds);
+        Assert.Equal("page-2", first.ContinuationToken);
+
+        var second = await client.ListInstanceIdsAsync(first.ContinuationToken, null, "sched_", TestContext.Current.CancellationToken);
+        Assert.Empty(second.InstanceIds);
+        Assert.Equal("page-3", second.ContinuationToken);
     }
 
     [Fact]

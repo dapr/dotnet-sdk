@@ -387,7 +387,9 @@ public interface IDaprWorkflowClient: IDaprClient, IAsyncDisposable
     /// </param>
     /// <param name="instanceIdPrefix">
     /// When set, only instance IDs starting with it are returned, such as the runs of a workflow schedule
-    /// (<c>"&lt;schedule name&gt;_"</c>).
+    /// (<c>"&lt;name&gt;_&lt;owner&gt;_"</c>, see <see cref="WorkflowSchedule"/>). A page can then hold fewer IDs
+    /// than <paramref name="pageSize"/>, or none, while it still has a continuation token, so follow the token to
+    /// the end.
     /// </param>
     /// <param name="cancellation">Token to cancel the list operation.</param>
     /// <returns>
@@ -429,11 +431,12 @@ public interface IDaprWorkflowClient: IDaprClient, IAsyncDisposable
     /// <summary>
     /// Creates a schedule that starts a workflow repeatedly. Each run is a new workflow instance with the ID
     /// <c>"&lt;name&gt;_&lt;owner&gt;_&lt;fire time&gt;"</c>, where the owner is a 6-character tag of the app that
-    /// owns the schedule and the fire time is formatted as <c>yyyyMMddTHHmmssZ</c> (UTC), so the runs of a schedule
-    /// can be listed with
-    /// <see cref="ListInstanceIdsAsync(string, int?, string, CancellationToken)"/> and the prefix
-    /// <c>"&lt;name&gt;_"</c>. Times missed while the app was down each start their own run, one after another,
-    /// unless <see cref="WorkflowScheduleOptions.SkipMissed"/> is set.
+    /// owns the schedule and the fire time is formatted as <c>yyyyMMddTHHmmssZ</c> (UTC). So the runs of a schedule
+    /// are the instances whose ID starts with <c>"&lt;name&gt;_&lt;owner&gt;_"</c>. List them with
+    /// <see cref="ListInstanceIdsAsync(string, int?, string, CancellationToken)"/> on a client of the app that hosts
+    /// the runs: the target app when <see cref="WorkflowScheduleOptions.TargetAppId"/> is set. The ID that
+    /// <see cref="TriggerWorkflowScheduleAsync"/> returns holds the owner. Times missed while the app was down each
+    /// start their own run, one after another, unless <see cref="WorkflowScheduleOptions.SkipMissed"/> is set.
     /// </summary>
     /// <param name="name">
     /// The name of the schedule within the app: 1 to 30 letters, digits or <c>'-'</c>.

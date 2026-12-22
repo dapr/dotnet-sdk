@@ -5,9 +5,9 @@ This example demonstrates **workflow schedules**: a schedule starts a workflow r
 ## What this example shows
 
 1. **Create a schedule** - `CreateWorkflowScheduleAsync` starts `ReportWorkflow` every 5 seconds with the input `"sales"`, 3 times (`Repeats = 3`). `Overwrite = true` replaces the schedule if it already exists, so the example can be run again.
-2. **Trigger a run** - `TriggerWorkflowScheduleAsync` starts an extra run now without moving the next scheduled run. A triggered run counts towards `Repeats`, and its instance ID ends with `_manual`.
+2. **Trigger a run** - `TriggerWorkflowScheduleAsync` starts an extra run now without moving the next scheduled run. A triggered run counts towards `Repeats`, and its instance ID is `"<schedule name>_<owner>_<time>_manual"`, where the owner is a tag of the app that owns the schedule.
 3. **Read the status** - `GetWorkflowScheduleAsync` returns the schedule with its state, run count, next run time and last run. The example polls it until the schedule is no longer `Active`.
-4. **List the runs** - every run's instance ID starts with `"<schedule name>_"`, so `ListInstanceIdsAsync(continuationToken, pageSize, instanceIdPrefix)` lists them. The example waits for each run to finish.
+4. **List the runs** - every run's instance ID starts with `"<schedule name>_<owner>_"`, so `ListInstanceIdsAsync(continuationToken, pageSize, instanceIdPrefix)` lists them, with the prefix taken from the triggered run's ID. The owner keeps out the runs of a same-named schedule that another app targets at this one. When a schedule sets `TargetAppId`, its runs are in the target app, so list them with a client of that app. The example waits for each run to finish.
 5. **Delete the schedule** - `DeleteWorkflowScheduleAsync` stops further runs. Runs already started are not affected, so the example purges them.
 
 A production schedule would more likely use a 6-field cron expression with seconds, such as `"0 0 9 * * MON-FRI"` (09:00 UTC on weekdays).

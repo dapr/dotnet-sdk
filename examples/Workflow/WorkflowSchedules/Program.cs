@@ -50,8 +50,9 @@ for (var attempt = 1; ; attempt++)
 }
 Console.WriteLine($"Created schedule '{scheduleName}'");
 
-// Start an extra run now, without moving the next scheduled run.
-await client.TriggerWorkflowScheduleAsync(scheduleName);
+// Start an extra run now, without moving the next scheduled run. Its instance ID is
+// "<schedule name>_<owner>_<time>_manual", where the owner is a tag of this app.
+var manualRunId = await client.TriggerWorkflowScheduleAsync(scheduleName);
 Console.WriteLine("Triggered a manual run");
 
 WorkflowSchedule? schedule;
@@ -62,13 +63,15 @@ do
 } while (schedule?.Status?.State == WorkflowScheduleState.Active);
 Console.WriteLine($"Schedule state: {schedule?.Status?.State}, runs: {schedule?.Status?.RunCount}");
 
-// Every run's instance ID starts with "<schedule name>_". A page can come back short, even empty, while
-// more remain, so follow the continuation token to the end.
+// Every run's instance ID starts with "<schedule name>_<owner>_". The owner keeps out the runs of a
+// same-named schedule that another app owns and targets at this app. A page can come back short, even
+// empty, while more remain, so follow the continuation token to the end.
+var runPrefix = manualRunId[..(manualRunId.IndexOf('_', scheduleName.Length + 1) + 1)];
 var runIds = new List<string>();
 string? continuationToken = null;
 do
 {
-    var page = await client.ListInstanceIdsAsync(continuationToken, null, $"{scheduleName}_");
+    var page = await client.ListInstanceIdsAsync(continuationToken, null, runPrefix);
     runIds.AddRange(page.InstanceIds);
     continuationToken = page.ContinuationToken;
 } while (continuationToken is not null);
