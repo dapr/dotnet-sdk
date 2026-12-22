@@ -13,7 +13,9 @@
 
 namespace Microsoft.AspNetCore.Builder;
 
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -123,7 +125,7 @@ public static class DaprEndpointRouteBuilderExtensions
                     var rawPayload = e.Any(e => e.EnableRawPayload.GetValueOrDefault());
                     var metadataSeparator = e.FirstOrDefault(e => !string.IsNullOrEmpty(e.MetadataSeparator)).MetadataSeparator ?? ",";
                     var rules = e.Where(e => !string.IsNullOrEmpty(e.Match)).ToList();
-                    var defaultRoutes = e.Where(e => string.IsNullOrEmpty(e.Match)).Select(e => RoutePatternToString(e.RoutePattern)).ToList();
+                    var defaultRoutes = e.Where(e => string.IsNullOrEmpty(e.Match)).Select(e => RoutePatternToString(e.RoutePattern, e.Name)).ToList();
                     var defaultRoute = defaultRoutes.FirstOrDefault();
 
                     //multiple identical names. use comma separation.
@@ -171,7 +173,7 @@ public static class DaprEndpointRouteBuilderExtensions
                             Rules = rules.Select(e => new Rule
                             {
                                 Match = e.Match,
-                                Path = RoutePatternToString(e.RoutePattern),
+                                Path = RoutePatternToString(e.RoutePattern, e.Name),
                             }).ToList(),
                             Default = defaultRoute,
                         };
@@ -195,10 +197,36 @@ public static class DaprEndpointRouteBuilderExtensions
         });
     }
 
-    private static string RoutePatternToString(RoutePattern routePattern)
+    internal static string RoutePatternToString(RoutePattern routePattern, string topic = null)
     {
         return string.Join("/", routePattern.PathSegments
-            .Select(segment => string.Concat(segment.Parts.Cast<RoutePatternLiteralPart>()
-                .Select(part => part.Content))));
+            .Select(segment => string.Concat(segment.Parts
+                .Select(part => ResolveRoutePatternPart(part, routePattern, topic)))));
+    }
+
+    private static string ResolveRoutePatternPart(RoutePatternPart part, RoutePattern routePattern, string topic)
+    {
+        switch (part)
+        {
+            case RoutePatternLiteralPart literalPart:
+                return literalPart.Content;
+            case RoutePatternSeparatorPart separatorPart:
+                return separatorPart.Content;
+            case RoutePatternParameterPart parameterPart:
+                var defaultValue = parameterPart.Default
+                    ?? (routePattern.Defaults.TryGetValue(parameterPart.Name, out var routeDefault) ? routeDefault : null);
+                var resolvedValue = defaultValue is null ? null : Convert.ToString(defaultValue, CultureInfo.InvariantCulture);
+                if (!string.IsNullOrEmpty(resolvedValue))
+                {
+                    return resolvedValue;
+                }
+
+                var topicSuffix = string.IsNullOrEmpty(topic) ? string.Empty : $" for topic '{topic}'";
+                throw new InvalidOperationException(
+                    $"The route pattern '{routePattern.RawText}'{topicSuffix} contains a route parameter '{{{parameterPart.Name}}}' without a concrete default value, which cannot be resolved for a Dapr pub/sub subscription. Use a static route (or provide a default value for the parameter) or use Dapr streaming subscriptions instead.");
+            default:
+                throw new InvalidOperationException(
+                    $"The route pattern '{routePattern.RawText}'{(string.IsNullOrEmpty(topic) ? string.Empty : $" for topic '{topic}'")} contains an unsupported route pattern part of type '{part.GetType().Name}'.");
+        }
     }
 }
