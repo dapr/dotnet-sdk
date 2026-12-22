@@ -20,6 +20,7 @@ using Dapr.Messaging.PublishSubscribe;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dapr.Actors.Next.Streams.Test;
@@ -270,6 +271,79 @@ public sealed class StreamsTests
         Assert.True(client.Disposables[0].Disposed);
     }
 
+    [Fact]
+    public async Task Hosted_service_reopens_subscription_when_stream_completes_cleanly()
+    {
+        var first = new FakeObservableSubscription();
+        var second = new FakeObservableSubscription();
+        var client = new FakePublishSubscribeClient
+        {
+            ObservableFactory = attempt => attempt == 1 ? first : second,
+        };
+        var registry = new ActorStreamSubscriptionRegistry().Add(Subscription);
+        var logger = new RecordingLogger<ActorStreamSubscriptionHostedService>();
+        var service = new ActorStreamSubscriptionHostedService(
+            registry,
+            new DaprMessagingActorStreamSubscriber(client, Runner(new FakeInvocationClient())),
+            logger,
+            TimeSpan.FromMilliseconds(10),
+            TimeSpan.FromMilliseconds(40));
+
+        await service.StartAsync(CancellationToken.None);
+        Assert.Single(client.Subscriptions);
+
+        first.Complete();
+        await second.WaitForSubscribeOrDisposeAsync(client, expectedCount: 2);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Equal(2, client.Subscriptions.Count);
+        Assert.True(first.Disposed);
+        Assert.True(second.Disposed);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("ended", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Hosted_service_reopens_subscription_with_backoff_when_stream_faults_and_reconnect_fails()
+    {
+        var first = new FakeObservableSubscription();
+        var third = new FakeObservableSubscription();
+        var attempt = 0;
+        var client = new FakePublishSubscribeClient
+        {
+            ObservableFactory = _ =>
+            {
+                attempt++;
+                if (attempt == 2)
+                {
+                    throw new InvalidOperationException("Sidecar still restarting.");
+                }
+
+                return attempt == 1 ? first : third;
+            },
+        };
+        var registry = new ActorStreamSubscriptionRegistry().Add(Subscription);
+        var logger = new RecordingLogger<ActorStreamSubscriptionHostedService>();
+        var service = new ActorStreamSubscriptionHostedService(
+            registry,
+            new DaprMessagingActorStreamSubscriber(client, Runner(new FakeInvocationClient())),
+            logger,
+            TimeSpan.FromMilliseconds(10),
+            TimeSpan.FromMilliseconds(40));
+
+        await service.StartAsync(CancellationToken.None);
+        Assert.Single(client.Subscriptions);
+
+        first.Fault(new DaprException("Stream cancelled."));
+        await third.WaitForSubscribeOrDisposeAsync(client, expectedCount: 2);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Equal(3, attempt);
+        Assert.Equal(2, client.Subscriptions.Count);
+        Assert.True(first.Disposed);
+        Assert.True(third.Disposed);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("faulted", StringComparison.Ordinal));
+    }
+
     [MinimumDaprRuntimeFact("1.18")]
     public void Invalid_route_is_poison()
     {
@@ -379,6 +453,10 @@ public sealed class StreamsTests
 
         public int? FailOnSubscription { get; init; }
 
+        public Func<int, IAsyncDisposable>? ObservableFactory { get; init; }
+
+        private int attempts;
+
         public override Task<IAsyncDisposable> SubscribeAsync(
             string pubSubName,
             string topicName,
@@ -386,9 +464,18 @@ public sealed class StreamsTests
             TopicMessageHandler messageHandler,
             CancellationToken cancellationToken = default)
         {
+            attempts++;
             if (FailOnSubscription == Subscriptions.Count + 1)
             {
                 throw new InvalidOperationException("Subscription failed.");
+            }
+
+            if (ObservableFactory is not null)
+            {
+                var observable = ObservableFactory(attempts);
+                Subscriptions.Add((pubSubName, topicName, options));
+                Handler = messageHandler;
+                return Task.FromResult(observable);
             }
 
             Subscriptions.Add((pubSubName, topicName, options));
@@ -445,6 +532,54 @@ public sealed class StreamsTests
         {
             Disposed = true;
             return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeObservableSubscription : IDaprSubscription
+    {
+        private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Completion => completion.Task;
+
+        public bool Disposed { get; private set; }
+
+        public void Complete() => completion.TrySetResult();
+
+        public void Fault(Exception exception) => completion.TrySetException(exception);
+
+        public async Task WaitForSubscribeOrDisposeAsync(FakePublishSubscribeClient client, int expectedCount)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (client.Subscriptions.Count < expectedCount)
+            {
+                await Task.Delay(10, cts.Token);
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            completion.TrySetCanceled();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception), exception));
         }
     }
 }
