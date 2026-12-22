@@ -28,7 +28,8 @@ internal static class Utilities
         new ActorRegistrationAnalyzer(),
         new MappedActorHandlersAnalyzer(),
         new PreferActorJsonSerializationAnalyzer(),
-        new TimerCallbackMethodPresentAnalyzer()
+        new TimerCallbackMethodPresentAnalyzer(),
+        new HttpsRedirectionAnalyzer()
     ];
     
     internal static IReadOnlyList<MetadataReference> GetReferences()
@@ -41,6 +42,7 @@ internal static class Utilities
         metadataReferences.Add(MetadataReference.CreateFromFile(typeof(object).Assembly.Location));
         metadataReferences.Add(MetadataReference.CreateFromFile(typeof(WebApplication).Assembly.Location));
         metadataReferences.Add(MetadataReference.CreateFromFile(typeof(IHost).Assembly.Location));
+        metadataReferences.Add(MetadataReference.CreateFromFile(typeof(HttpsPolicyBuilderExtensions).Assembly.Location));
         metadataReferences.Add(MetadataReference.CreateFromFile(typeof(ActorsEndpointRouteBuilderExtensions).Assembly.Location));
         metadataReferences.Add(MetadataReference.CreateFromFile(typeof(ActorsServiceCollectionExtensions).Assembly.Location));
         return metadataReferences;
