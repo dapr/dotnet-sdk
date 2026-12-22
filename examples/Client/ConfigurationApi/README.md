@@ -99,7 +99,7 @@ The above command creates an object with a key 'withdrawVersion' and a value of 
 
 ### Start the ControllerSample
 
-Change directory to this folder:
+Change directory to the `ControllerSample` folder:
 
 ```bash
 cd examples/AspNetCore/ControllerSample
@@ -111,7 +111,7 @@ To run the `ControllerSample`, execute the following command:
 dapr run --app-id controller --app-port 5000 -- dotnet run
 ```
 
-### Start the ConfigurationExample
+### Start the ConfigurationApi
 
 Change directory to this folder:
 
@@ -119,7 +119,7 @@ Change directory to this folder:
 cd examples/Client/ConfigurationApi
 ```
 
-To run the `ConfigurationExample`, execute the following command:
+To run the `ConfigurationApi`, execute the following command:
 
 ```bash
 dapr run --app-id configexample --resources-path ./Components -- dotnet run
@@ -162,7 +162,7 @@ Now, we can start making requests. Without changing anything in the configuratio
 curl -X POST http://127.0.0.1:5010/configuration/withdraw -H "Content-Type: application/json" -d "{ \"id\": \"1\", \"amount\": 10 }"
 ```
 
-You should the following output in your configuration app:
+You should see the following output in your configuration app:
 
 ```bash
 == APP == info: ConfigurationApi.Controllers.ConfigurationController[0]

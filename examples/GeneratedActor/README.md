@@ -105,7 +105,7 @@ You should see the following output from the `ActorClient`:
 == APP == Done!
 ```
 
-You should see also see the following output from the `ActorService`:
+You should also see the following output from the `ActorService`:
 
 ```
 == APP == info: GeneratedActor.RemoteActor[0]

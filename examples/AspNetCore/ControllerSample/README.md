@@ -184,7 +184,6 @@ GET http://127.0.0.1:5000/17
 
 Output:
 ```txt
-```txt
 {"id":"17","balance":2}
 ```
 
@@ -260,7 +259,7 @@ First a message is sent from a publisher on a `deposit` or `withdraw` topic. Dap
 }
  ```
 
- `AddDapr()` registers the Dapr integration with controllers. This also registers the `DaprClient` service with the dependency injection container (using the sepcified `DaprClientBuilder` for settings options). This service can be used to interact with the dapr runtime (e.g. invoke services, publish messages, interact with a state-store, ...).
+ `AddDapr()` registers the Dapr integration with controllers. This also registers the `DaprClient` service with the dependency injection container (using the specified `DaprClientBuilder` for settings options). This service can be used to interact with the dapr runtime (e.g. invoke services, publish messages, interact with a state-store, ...).
 
 ---
 
@@ -280,7 +279,7 @@ app.UseEndpoints(endpoints =>
 });
 ```
 
-`MapSubscribeHandler()` registers an endpoint that will be called by the Dapr runtime to register for pub/sub topics. This is is not needed unless using pub/sub.
+`MapSubscribeHandler()` registers an endpoint that will be called by the Dapr runtime to register for pub/sub topics. This is not needed unless using pub/sub.
 
 ---
 
