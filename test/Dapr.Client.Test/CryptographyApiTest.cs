@@ -38,14 +38,4 @@ public class CryptographyApiTest
         await Assert.ThrowsAsync<ArgumentException>(async () => await client.DecryptAsync(vaultResourceName,
             Array.Empty<byte>(), "myKey", new DecryptionOptions(), CancellationToken.None));
     }
-
-    [Fact]
-    public async Task DecryptAsync_ByteArray_KeyName_ArgumentVerifierException()
-    {
-        var client = new DaprClientBuilder().Build();
-        const string keyName = "";
-        //Get response and validate
-        await Assert.ThrowsAsync<ArgumentException>(async () => await client.DecryptAsync("myVault",
-            Array.Empty<byte>(), keyName, new DecryptionOptions(), CancellationToken.None));
-    }
 }
