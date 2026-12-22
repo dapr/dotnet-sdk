@@ -277,7 +277,7 @@ public sealed class StreamsTests
 
         Assert.Equal(ActorStreamDeliveryAction.Drop, classifier.Classify(new ArgumentException("bad route")));
         Assert.Equal(ActorStreamDeliveryAction.Drop, classifier.Classify(new Dapr.Actors.Next.Abstractions.Exceptions.InvalidActorEventException("bad event")));
-        Assert.Equal(ActorStreamDeliveryAction.Drop, classifier.Classify(new RpcException(new Status(StatusCode.NotFound, "missing actor"))));
+        Assert.Equal(ActorStreamDeliveryAction.Retry, classifier.Classify(new RpcException(new Status(StatusCode.NotFound, "missing actor"))));
         Assert.Equal(ActorStreamDeliveryAction.Retry, classifier.Classify(new TimeoutException()));
         Assert.Equal(ActorStreamDeliveryAction.Retry, classifier.Classify(new OperationCanceledException()));
         Assert.Equal(ActorStreamDeliveryAction.Retry, classifier.Classify(new InvalidOperationException()));
