@@ -24,6 +24,7 @@
     <ItemGroup>
       <ProjectReference Include="..\..\src\Dapr.Cryptography\Dapr.Cryptography.csproj" />
       <ProjectReference Include="..\..\src\Dapr.Testcontainers\Dapr.Testcontainers.csproj" />
+      <ProjectReference Include="..\..\src\Dapr.Testcontainers.Xunit\Dapr.Testcontainers.Xunit.csproj" />
     </ItemGroup>
 
     <ItemGroup>
