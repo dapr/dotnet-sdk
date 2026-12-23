@@ -112,6 +112,37 @@ public interface IDaprWorkflowClient: IDaprClient, IAsyncDisposable
         CancellationToken cancellation = default);
 
     /// <summary>
+    /// Schedules a new workflow instance for execution with the given options, such as an ordering key.
+    /// </summary>
+    /// <param name="name">The name of the workflow to schedule.</param>
+    /// <param name="options">The instance ID, start time and ordering of the workflow.</param>
+    /// <param name="input">The optional serializable input, or a readable stream when automatic workflow-input references are enabled.</param>
+    /// <param name="cancellation">Token to cancel uploading a stream input and scheduling the workflow.</param>
+    /// <remarks>
+    /// <inheritdoc cref="ScheduleNewWorkflowAsync(string, string, object, DateTimeOffset?, CancellationToken)" path="/remarks/*"/>
+    /// </remarks>
+    /// <returns>The instance ID of the scheduled workflow.</returns>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="name"/> is null or empty.</exception>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="options"/> is null.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <paramref name="options"/> sets an ordering, which the client implementation does not support.
+    /// </exception>
+    Task<string> ScheduleNewWorkflowWithOptionsAsync(
+        string name,
+        StartWorkflowOptions options,
+        object? input = null,
+        CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Ordering is not null)
+        {
+            throw new NotSupportedException("This workflow client does not support ordering keys.");
+        }
+
+        return ScheduleNewWorkflowAsync(name, options.InstanceId, input, options.StartAt, cancellation);
+    }
+
+    /// <summary>
     /// Gets the current metadata and state of a workflow instance.
     /// </summary>
     /// <param name="instanceId">The unique ID of the workflow instance to retrieve.</param>

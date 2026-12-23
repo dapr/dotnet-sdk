@@ -119,7 +119,7 @@ public sealed class WorkflowTypeSafetyAnalyzer : DiagnosticAnalyzer
         IMethodSymbol method,
         INamedTypeSymbol daprWorkflowClientType,
         INamedTypeSymbol iDaprWorkflowClientType) =>
-        method.Name == "ScheduleNewWorkflowAsync" &&
+        (method.Name is "ScheduleNewWorkflowAsync" or "ScheduleNewWorkflowWithOptionsAsync") &&
         (SymbolEqualityComparer.Default.Equals(method.ContainingType, daprWorkflowClientType) ||
          SymbolEqualityComparer.Default.Equals(method.ContainingType, iDaprWorkflowClientType));
 

@@ -22,6 +22,7 @@ public sealed class StartWorkflowOptionsBuilder
 {
     private string? _instanceId;
     private DateTimeOffset? _startAt;
+    private WorkflowOrdering? _ordering;
 
     /// <summary>
     /// Sets the instance ID for the workflow.
@@ -51,9 +52,18 @@ public sealed class StartWorkflowOptionsBuilder
     }
 
     /// <summary>
+    /// Sets the <see cref="WorkflowOrdering"/> of the workflow.
+    /// </summary>
+    public StartWorkflowOptionsBuilder WithOrdering(string key, OrderingFailurePolicy onPredecessorFailure = OrderingFailurePolicy.Continue)
+    {
+        _ordering = new WorkflowOrdering(key, onPredecessorFailure);
+        return this;
+    }
+
+    /// <summary>
     /// Builds the <see cref="StartWorkflowOptions"/>.
     /// </summary>
-    public StartWorkflowOptions Build() => new StartWorkflowOptions() { InstanceId = _instanceId, StartAt = _startAt };
+    public StartWorkflowOptions Build() => new StartWorkflowOptions() { InstanceId = _instanceId, StartAt = _startAt, Ordering = _ordering };
 
     /// <summary>
     /// Implicit conversion to <see cref="StartWorkflowOptions"/>.

@@ -48,7 +48,25 @@ internal sealed class WorkflowGrpcClient(
         CancellationToken cancellationToken = default)
     {
         var instanceId = options?.InstanceId ?? Guid.NewGuid().ToString();
-        
+
+        // Checked before the input is serialized, which can store a binary-store payload and read the caller's stream.
+        grpc.WorkflowOrdering? ordering = null;
+        if (options?.Ordering is { } requested)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(requested.Key);
+            ordering = new grpc.WorkflowOrdering
+            {
+                Key = requested.Key,
+                OnPredecessorFailure = requested.OnPredecessorFailure switch
+                {
+                    OrderingFailurePolicy.Continue => grpc.OrderingFailurePolicy.Continue,
+                    OrderingFailurePolicy.Block => grpc.OrderingFailurePolicy.Block,
+                    OrderingFailurePolicy.Cancel => grpc.OrderingFailurePolicy.Cancel,
+                    _ => throw new ArgumentOutOfRangeException(nameof(options), requested.OnPredecessorFailure, "Unknown ordering failure policy."),
+                },
+            };
+        }
+
         var request = new grpc.CreateInstanceRequest
         {
             InstanceId = instanceId,
@@ -56,11 +74,16 @@ internal sealed class WorkflowGrpcClient(
             Input = await SerializeNewWorkflowInputAsync(input, instanceId, workflowName, cancellationToken),
             ParentTraceContext = CreateParentTraceContext()
         };
-        
+
         // Add the scheduled start time if specified
         if (options?.StartAt is { } startAt)
         {
             request.ScheduledStartTimestamp = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(startAt);
+        }
+
+        if (ordering is not null)
+        {
+            request.Ordering = ordering;
         }
 
         var grpcCallOptions = CreateCallOptions(cancellationToken);

@@ -35,6 +35,37 @@ public sealed class WorkflowTypeSafetyAnalyzerTests
     }
 
     [Fact]
+    public async Task VerifyWorkflowInputTypeMismatch_WhenSchedulingWithOptions()
+    {
+        const string testCode = """
+                                using Dapr.Workflow;
+                                using Dapr.Workflow.Client;
+                                using System.Threading.Tasks;
+
+                                public sealed class OrderWorkflow : Workflow<int, string>
+                                {
+                                    public override Task<string> RunAsync(WorkflowContext context, int input) => Task.FromResult(input.ToString());
+                                }
+
+                                public sealed class WorkflowStarter
+                                {
+                                    public Task StartAsync(DaprWorkflowClient client)
+                                    {
+                                        return client.ScheduleNewWorkflowWithOptionsAsync(nameof(OrderWorkflow), new StartWorkflowOptions(), input: "wrong");
+                                    }
+                                }
+                                """;
+
+        var expected = VerifyAnalyzer.Diagnostic(WorkflowTypeSafetyAnalyzer.InputTypeMismatchDescriptor)
+            .WithSpan(14, 110, 14, 124)
+            .WithMessage(
+                "The provided input type 'string' does not match the expected input type 'int' for workflow 'OrderWorkflow'");
+
+        var analyzer = new VerifyAnalyzer(Utilities.GetReferences());
+        await analyzer.VerifyAnalyzerAsync<WorkflowTypeSafetyAnalyzer>(testCode, expected);
+    }
+
+    [Fact]
     public async Task VerifyWorkflowInputTypeMismatch_WhenUsingWorkflowClientInterface()
     {
         const string testCode = """
