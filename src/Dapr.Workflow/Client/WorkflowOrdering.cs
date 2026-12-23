@@ -18,7 +18,14 @@ namespace Dapr.Workflow.Client;
 /// only once each workflow started before it under the key has finished.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Ordering needs Dapr 1.20 or later. An older runtime ignores it and starts the workflow straight away.
+/// </para>
+/// <para>
+/// Workflows run in the order they were scheduled, not by their start time. A workflow scheduled with
+/// <see cref="StartWorkflowOptions.StartAt"/> holds the key while it waits for that time, so the workflows scheduled
+/// after it under the same key wait too.
+/// </para>
 /// </remarks>
 /// <param name="Key">Names the queue: letters, digits, '-' and '_', at most 64 of them.</param>
 /// <param name="OnPredecessorFailure">

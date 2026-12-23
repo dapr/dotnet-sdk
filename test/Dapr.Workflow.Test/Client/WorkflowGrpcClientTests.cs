@@ -227,10 +227,15 @@ public class WorkflowGrpcClientTests
     [Fact]
     public async Task ScheduleNewWorkflowAsync_ShouldRejectInvalidOrdering()
     {
-        var client = new WorkflowGrpcClient(CreateGrpcClientMock().Object, NullLogger<WorkflowGrpcClient>.Instance, new StubSerializer { SerializeResult = "" });
+        var codec = new Mock<IWorkflowPayloadConverter>();
+        var client = new WorkflowGrpcClient(CreateGrpcClientMock().Object, NullLogger<WorkflowGrpcClient>.Instance,
+            new StubSerializer { SerializeResult = "{\"x\":1}" }, payloadConverter: codec.Object);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { Ordering = new WorkflowOrdering("") }, cancellationToken: TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ScheduleNewWorkflowAsync("MyWorkflow", input: null, options: new StartWorkflowOptions { Ordering = new WorkflowOrdering("customer-orders", (OrderingFailurePolicy)42) }, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.ScheduleNewWorkflowAsync("MyWorkflow", input: new { x = 1 }, options: new StartWorkflowOptions { Ordering = new WorkflowOrdering("") }, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ScheduleNewWorkflowAsync("MyWorkflow", input: new { x = 1 }, options: new StartWorkflowOptions { Ordering = new WorkflowOrdering("customer-orders", (OrderingFailurePolicy)42) }, cancellationToken: TestContext.Current.CancellationToken));
+
+        // The input is never encoded, so nothing is offloaded for a start that cannot be sent.
+        codec.VerifyNoOtherCalls();
     }
 
     [Fact]
