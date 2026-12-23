@@ -22,6 +22,7 @@ using Dapr.Cryptography.Encryption.Models;
 using Dapr.Testcontainers;
 using Dapr.Testcontainers.Common;
 using Dapr.Testcontainers.Harnesses;
+using Dapr.Testcontainers.Xunit.Attributes;
 using Grpc.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,6 +46,59 @@ public sealed class CryptographyTests
         var sourceKey = Path.Combine(AppContext.BaseDirectory, "keys", KeyName);
         File.Copy(sourceKey, Path.Combine(keysDir, KeyName));
         return "/components/keys";
+    }
+
+    /// <summary>
+    /// Writes a new hybrid KEM private key next to the RSA key and returns its name. The local-storage
+    /// component reads it as a PEM block labelled with the algorithm name followed by "PRIVATE KEY",
+    /// holding a random 32-byte seed.
+    /// </summary>
+    private static string WriteKemKey(string componentsDir, string algorithmName)
+    {
+        var keyName = $"{algorithmName.ToLowerInvariant()}.pem";
+        var pem = PemEncoding.WriteString($"{algorithmName} PRIVATE KEY", RandomNumberGenerator.GetBytes(32));
+        File.WriteAllText(Path.Combine(componentsDir, "keys", keyName), pem);
+        return keyName;
+    }
+
+    [MinimumDaprRuntimeTheory("1.19.4")]
+    [InlineData(KeyWrapAlgorithm.MLKem768X25519, "MLKEM768-X25519")]
+    [InlineData(KeyWrapAlgorithm.MLKem1024P384, "MLKEM1024-P384")]
+    public async Task ShouldEncryptAndDecryptWithHybridKeyWrap(KeyWrapAlgorithm algorithm, string algorithmName)
+    {
+        var componentsDir = TestDirectoryManager.CreateTestDirectory("crypto-components");
+        var containerKeyPath = PrepareKeys(componentsDir);
+        var kemKeyName = WriteKemKey(componentsDir, algorithmName);
+        const string plaintext = "The quick brown fox jumps over the lazy dog";
+
+        await using var environment = await DaprTestEnvironment.CreateWithPooledNetworkAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await environment.StartAsync(TestContext.Current.CancellationToken);
+
+        var harness = new DaprHarnessBuilder(componentsDir).BuildCryptography(containerKeyPath);
+        await using var testApp = await DaprHarnessBuilder.ForHarness(harness)
+            .ConfigureServices(builder =>
+            {
+                builder.Services.AddDaprEncryptionClient((sp, clientBuilder) =>
+                {
+                    var config = sp.GetRequiredService<IConfiguration>();
+                    var grpcEndpoint = config["DAPR_GRPC_ENDPOINT"];
+                    if (!string.IsNullOrEmpty(grpcEndpoint))
+                        clientBuilder.UseGrpcEndpoint(grpcEndpoint);
+                });
+            })
+            .BuildAndStartAsync();
+
+        using var scope = testApp.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<DaprEncryptionClient>();
+
+        var plaintextBytes = Encoding.UTF8.GetBytes(plaintext).AsMemory();
+        var encrypted = await client.EncryptAsync(ComponentName, plaintextBytes, kemKeyName,
+            new EncryptionOptions(algorithm), TestContext.Current.CancellationToken);
+        Assert.False(encrypted.IsEmpty);
+
+        var decrypted = await client.DecryptAsync(ComponentName, encrypted, kemKeyName,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(plaintext, Encoding.UTF8.GetString(decrypted.Span));
     }
 
     [Fact]
