@@ -313,6 +313,30 @@ public sealed partial class RealSidecarActorTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Verifies a reminder registered with a zero period fires once and does not repeat.
+    /// </summary>
+    [MinimumDaprRuntimeFact("1.18")]
+    public async Task Zero_period_reminder_fires_once_through_real_sidecar()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        var actorId = $"one-shot-reminder-{Guid.NewGuid():N}";
+
+        await client!.InvokeActorAsync(
+            CreateInvoke("ProtocolActor", actorId, "ScheduleOneShotReminder", Encoding.UTF8.GetBytes("\"one-shot\"")),
+            cancellationToken: cts.Token);
+
+        await WaitUntilAsync(
+            () => Probe.Reminders.Count(value => value == actorId) >= 1,
+            cts.Token,
+            () => $"reminders=[{string.Join(",", Probe.Reminders)}], streamErrors=[{string.Join(" | ", Probe.StreamErrors.Select(static ex => ex.Message))}]");
+
+        // Wait long enough that a continuous "0ms" schedule would have fired repeatedly.
+        await Task.Delay(TimeSpan.FromSeconds(1), cts.Token);
+
+        Assert.Equal(1, Probe.Reminders.Count(value => value == actorId));
+    }
+
+    /// <summary>
     /// Verifies reminder management RPCs are available through the actor-injected scheduler.
     /// </summary>
     [MinimumDaprRuntimeFact("1.18")]
@@ -899,6 +923,22 @@ public sealed class ProtocolActor(
     }
 
     /// <summary>
+    /// Schedules a real Dapr durable actor one-shot reminder (zero period) from inside the actor turn.
+    /// </summary>
+    public async Task ScheduleOneShotReminderAsync(string value, CancellationToken cancellationToken)
+    {
+        await reminderScheduler.ScheduleAsync(
+            "ProtocolActor",
+            Id,
+            "reminder",
+            TimeSpan.Zero,
+            TimeSpan.Zero,
+            JsonSerializer.Serialize(value),
+            overwrite: true,
+            cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
     /// Exercises durable reminder get/list/cancel/cancel-all through the injected scheduler.
     /// </summary>
     public async Task<ReminderManagementResult> ManageRemindersAsync(CancellationToken cancellationToken)
@@ -1112,6 +1152,7 @@ public sealed class ProtocolActorDispatcher : IActorDispatcher
             "HoldForCancellation" => await CompleteAsync(protocol.HoldForCancellationAsync(cancellationToken)),
             "Echo" => new ActorDispatchResponse(JsonSerializer.SerializeToUtf8Bytes(await protocol.EchoAsync(JsonSerializer.Deserialize<ProtocolRequest>(request.Payload.Span)!, request.Headers, cancellationToken))),
             "ScheduleReminder" => await CompleteAsync(protocol.ScheduleReminderAsync(JsonSerializer.Deserialize<string>(request.Payload.Span)!, cancellationToken)),
+            "ScheduleOneShotReminder" => await CompleteAsync(protocol.ScheduleOneShotReminderAsync(JsonSerializer.Deserialize<string>(request.Payload.Span)!, cancellationToken)),
             "ScheduleTimer" => await CompleteAsync(protocol.ScheduleTimerAsync(JsonSerializer.Deserialize<string>(request.Payload.Span)!, cancellationToken)),
             "ManageReminders" => new ActorDispatchResponse(JsonSerializer.SerializeToUtf8Bytes(await protocol.ManageRemindersAsync(cancellationToken))),
             "ManageTimers" => new ActorDispatchResponse(JsonSerializer.SerializeToUtf8Bytes(await protocol.ManageTimersAsync(cancellationToken))),
