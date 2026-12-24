@@ -170,9 +170,13 @@ public sealed class DaprSidecarActorReminderScheduler : IActorReminderScheduler
             ActorId = actorId.Value,
             Name = name,
             DueTime = ActorScheduleDurationFormatter.Format(dueTime),
-            Period = ActorScheduleDurationFormatter.Format(period),
             Data = ByteString.CopyFrom(arguments),
         };
+
+        if (period > TimeSpan.Zero)
+        {
+            request.Period = ActorScheduleDurationFormatter.Format(period);
+        }
 
         if (ttl.HasValue)
         {
