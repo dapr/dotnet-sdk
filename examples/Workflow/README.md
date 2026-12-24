@@ -203,6 +203,7 @@ cleanup is a no-op and payload retention must be managed separately.
 | [WorkflowMonitor](./WorkflowMonitor) | A long-running monitor workflow that repeatedly checks health. |
 | [WorkflowSubworkflow](./WorkflowSubworkflow) | Calling and inspecting a child workflow. |
 | [WorkflowTaskChaining](./WorkflowTaskChaining) | Passing results through a three-activity chain. |
+| [WorkflowCompensation](./WorkflowCompensation) | Rolling back completed activities in reverse order (Saga pattern) when a step fails; includes unit tests. |
 | [WorkflowRetryPolicy](./WorkflowRetryPolicy) | Fixed, exponential, and child-workflow retry policies; includes its own run guide. |
 | [WorkflowDataReferences](./WorkflowDataReferences) | Inline payloads, automatic binary-store offloading, and streaming with explicit or automatic payload references; includes its own run guide. |
 | [WorkflowVersioning](./WorkflowVersioning) | Generated workflow version registration, strategy configuration, and version-routed vacation approval. |
