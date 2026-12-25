@@ -140,13 +140,13 @@ public static class DaprEndpointRouteBuilderExtensions
                             logger.LogError("A default subscription to topic {name} on pubsub {pubsub} already exists.", first.Name, first.PubsubName);
                         }
 
-                        var duplicatePriorities = rules.GroupBy(e => e.Priority)
+                        var duplicatePriorities = rules.GroupBy(e => new { e.Match, e.Priority })
                             .Where(g => g.Count() > 1)
                             .ToDictionary(x => x.Key, y => y.Count());
 
                         foreach (var entry in duplicatePriorities)
                         {
-                            logger.LogError("A subscription to topic {name} on pubsub {pubsub} has duplicate priorities for {priority}: found {count} occurrences.", first.Name, first.PubsubName, entry.Key, entry.Value);
+                            logger.LogError("A subscription to topic {name} on pubsub {pubsub} has duplicate priorities for {priority}: found {count} occurrences.", first.Name, first.PubsubName, entry.Key.Priority, entry.Value);
                         }
                     }
 

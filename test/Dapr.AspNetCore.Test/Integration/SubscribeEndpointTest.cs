@@ -19,6 +19,9 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 using Xunit;
 
@@ -162,5 +165,109 @@ public class SubscribeEndpointTest
         eTopic[0].Route.ShouldBe("E-Critical");
         eTopic[1].Route.ShouldBe("E-Important");
         eTopic[2].Route.ShouldBe("E");
+    }
+
+    private const string WidgetMatch = "event.type == \"widget\"";
+    private const string GadgetMatch = "event.type == \"gadget\"";
+
+    [Fact]
+    public async Task SubscribeEndpoint_TopicAttributesWithDifferentMatchAndSamePriority_DoesNotLogError()
+    {
+        var (rules, errors) = await GetOrderRulesAndErrorsAsync(app =>
+        {
+            app.MapPost("/widgets", [Topic("pubsub", "orders", WidgetMatch, 0)] () => { });
+            app.MapPost("/gadgets", [Topic("pubsub", "orders", GadgetMatch, 0)] () => { });
+        });
+
+        errors.ShouldBeEmpty();
+        rules.ShouldBe([(WidgetMatch, "widgets"), (GadgetMatch, "gadgets")]);
+    }
+
+    [Fact]
+    public async Task SubscribeEndpoint_TopicOptionsWithDifferentMatchAndSamePriority_DoesNotLogError()
+    {
+        var (rules, errors) = await GetOrderRulesAndErrorsAsync(app =>
+        {
+            app.MapPost("/widgets", () => { }).WithTopic(OrderTopic(WidgetMatch, 1));
+            app.MapPost("/gadgets", () => { }).WithTopic(OrderTopic(GadgetMatch, 1));
+        });
+
+        errors.ShouldBeEmpty();
+        rules.ShouldBe([(WidgetMatch, "widgets"), (GadgetMatch, "gadgets")]);
+    }
+
+    [Fact]
+    public async Task SubscribeEndpoint_SameMatchAndSamePriority_LogsErrorCountingOnlyThoseRules()
+    {
+        var (rules, errors) = await GetOrderRulesAndErrorsAsync(app =>
+        {
+            app.MapPost("/widgets", () => { }).WithTopic(OrderTopic(WidgetMatch, 1));
+            app.MapPost("/more-widgets", () => { }).WithTopic(OrderTopic(WidgetMatch, 1));
+            app.MapPost("/gadgets", () => { }).WithTopic(OrderTopic(GadgetMatch, 1));
+        });
+
+        errors.ShouldBe([
+            "A subscription to topic orders on pubsub pubsub has duplicate priorities for 1: found 2 occurrences."
+        ]);
+        rules.ShouldBe([(WidgetMatch, "widgets"), (WidgetMatch, "more-widgets"), (GadgetMatch, "gadgets")]);
+    }
+
+    private static TopicOptions OrderTopic(string match, int priority) =>
+        new() { PubsubName = "pubsub", Name = "orders", Match = match, Priority = priority };
+
+    private static async Task<(List<(string Match, string Path)> Rules, List<string> Errors)>
+        GetOrderRulesAndErrorsAsync(Action<WebApplication> mapEndpoints)
+    {
+        using var logs = new ErrorLogProvider();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(logs);
+
+        await using var app = builder.Build();
+        mapEndpoints(app);
+        app.MapSubscribeHandler();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        using var client = app.GetTestClient();
+        var body = await client.GetStringAsync("/dapr/subscribe", TestContext.Current.CancellationToken);
+
+        using var json = JsonDocument.Parse(body);
+        var subscription = json.RootElement.EnumerateArray().ShouldHaveSingleItem();
+        subscription.GetProperty("topic").GetString().ShouldBe("orders");
+        var rules = subscription.GetProperty("routes").GetProperty("rules").EnumerateArray()
+            .Select(rule => (rule.GetProperty("match").GetString(), rule.GetProperty("path").GetString()))
+            .ToList();
+
+        return (rules, logs.Errors);
+    }
+
+    private sealed class ErrorLogProvider : ILoggerProvider, ILogger
+    {
+        public List<string> Errors { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable BeginScope<TState>(TState state) => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception,
+            Func<TState, Exception, string> formatter)
+        {
+            if (!IsEnabled(logLevel))
+            {
+                return;
+            }
+
+            lock (Errors)
+            {
+                Errors.Add(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
