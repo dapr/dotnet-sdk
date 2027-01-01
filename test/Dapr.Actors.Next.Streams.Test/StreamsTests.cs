@@ -435,6 +435,15 @@ public sealed class StreamsTests
             PublishOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public override Task<BulkPublishResponse<ReadOnlyMemory<byte>>> BulkPublishByteEventAsync(
+            string pubsubName,
+            string topicName,
+            IReadOnlyList<ReadOnlyMemory<byte>> events,
+            string dataContentType = MessagingConstants.ContentTypeApplicationJson,
+            PublishOptions? options = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class TrackingAsyncDisposable : IAsyncDisposable

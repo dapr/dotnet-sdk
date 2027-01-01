@@ -291,6 +291,28 @@ public abstract class DaprClient : IDisposable
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Bulk publishes multiple raw byte events to the specified topic. Unlike
+    /// <see cref="BulkPublishEventAsync{TValue}"/>, the payloads are sent as-is (never
+    /// JSON-serialized) and every entry carries <paramref name="dataContentType"/>, so
+    /// binary formats such as Avro can be bulk published with metadata such as
+    /// <c>rawPayload: true</c>, mirroring <see cref="PublishByteEventAsync"/>.
+    /// </summary>
+    /// <param name="pubsubName">The name of the pubsub component to use.</param>
+    /// <param name="topicName">The name of the topic the request should be published to.</param>
+    /// <param name="events">The raw byte payloads to publish.</param>
+    /// <param name="dataContentType">The content type of the given bytes, defaults to application/json.</param>
+    /// <param name="metadata">The metadata to be set at the request level for the request.</param>
+    /// <param name="cancellationToken">A <see cref="CancellationToken" /> that can be used to cancel the operation.</param>
+    /// <returns>A <see cref="Task" /> that will complete when the operation has completed, including any entries that failed to publish.</returns>
+    public abstract Task<BulkPublishResponse<ReadOnlyMemory<byte>>> BulkPublishByteEventAsync(
+        string pubsubName,
+        string topicName,
+        IReadOnlyList<ReadOnlyMemory<byte>> events,
+        string dataContentType = Constants.ContentTypeApplicationJson,
+        Dictionary<string, string>? metadata = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Invokes an output binding.
     /// </summary>
     /// <typeparam name="TRequest">The type of the data that will be JSON serialized and provided as the binding payload.</typeparam>
