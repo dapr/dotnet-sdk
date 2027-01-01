@@ -360,5 +360,8 @@ public class StreamingSubscriberHostedServiceTests
 
         public override Task<BulkPublishResponse<TValue>> BulkPublishEventAsync<TValue>(string pubsubName, string topicName, IReadOnlyList<TValue> events, PublishOptions? options = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public override Task<BulkPublishResponse<ReadOnlyMemory<byte>>> BulkPublishByteEventAsync(string pubsubName, string topicName, IReadOnlyList<ReadOnlyMemory<byte>> events, string dataContentType = "application/json", PublishOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

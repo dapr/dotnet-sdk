@@ -365,6 +365,57 @@ public class DaprPublishSubscribeGrpcClientPublishTests
     }
 
     [Fact]
+    public async Task BulkPublishByteEventAsync_SendsRawBytesWithContentTypeAndMetadata()
+    {
+        var (mock, client) = CreateClient();
+        P.BulkPublishRequest? captured = null;
+        var grpcResponse = new P.BulkPublishResponse();
+        grpcResponse.FailedEntries.Add(new P.BulkPublishResponseFailedEntry { EntryId = "1", Error = "timeout" });
+        mock.Setup(c => c.BulkPublishEventAsync(It.IsAny<P.BulkPublishRequest>(), It.IsAny<CallOptions>()))
+            .Callback<P.BulkPublishRequest, CallOptions>((req, _) => captured = req)
+            .Returns(CreateUnaryCall(grpcResponse));
+
+        var events = new List<ReadOnlyMemory<byte>> { new byte[] { 1, 2 }, new byte[] { 3 } };
+        var options = new PublishOptions { Metadata = { ["rawPayload"] = "true" } };
+
+        var response = await client.BulkPublishByteEventAsync(PubSubName, TopicName, events,
+            "application/avro", options, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(captured);
+        Assert.Equal(2, captured!.Entries.Count);
+        Assert.Equal("application/avro", captured.Entries[0].ContentType);
+        Assert.Equal(new byte[] { 1, 2 }, captured.Entries[0].Event.ToByteArray());
+        Assert.Equal("true", captured.Entries[0].Metadata["rawPayload"]);
+        Assert.Equal("true", captured.Metadata["rawPayload"]);
+
+        var failed = Assert.Single(response.FailedEntries);
+        Assert.Equal("timeout", failed.ErrorMessage);
+        Assert.Equal(new byte[] { 3 }, failed.Entry.EventData.ToArray());
+    }
+
+    [Fact]
+    public async Task BulkPublishEventAsync_WithByteArrayEventsAndContentTypeOverride_UsesOverride()
+    {
+        var (mock, client) = CreateClient();
+        P.BulkPublishRequest? captured = null;
+        mock.Setup(c => c.BulkPublishEventAsync(It.IsAny<P.BulkPublishRequest>(), It.IsAny<CallOptions>()))
+            .Callback<P.BulkPublishRequest, CallOptions>((req, _) => captured = req)
+            .Returns(CreateUnaryCall(new P.BulkPublishResponse()));
+
+        var options = new PublishOptions
+        {
+            ContentType = "application/avro",
+            Metadata = { ["rawPayload"] = "true" },
+        };
+        await client.BulkPublishEventAsync(PubSubName, TopicName,
+            new List<byte[]> { new byte[] { 1 } }, options, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(captured);
+        Assert.Equal("application/avro", captured!.Entries[0].ContentType);
+        Assert.Equal("true", captured.Entries[0].Metadata["rawPayload"]);
+    }
+
+    [Fact]
     public async Task BulkPublishEventAsync_WithFailedEntries_ReturnsThemMapped()
     {
         var (mock, client) = CreateClient();

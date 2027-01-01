@@ -121,6 +121,15 @@ public abstract class DaprPublishSubscribeClient(
         PublishOptions? options = null,
         CancellationToken cancellationToken = default);
 
+    /// <inheritdoc/>
+    public abstract Task<BulkPublishResponse<ReadOnlyMemory<byte>>> BulkPublishByteEventAsync(
+        string pubsubName,
+        string topicName,
+        IReadOnlyList<ReadOnlyMemory<byte>> events,
+        string dataContentType = MessagingConstants.ContentTypeApplicationJson,
+        PublishOptions? options = null,
+        CancellationToken cancellationToken = default);
+
     /// <inheritdoc />
     public void Dispose()
     {

@@ -139,7 +139,12 @@ internal sealed class DaprPublishSubscribeGrpcClient(
             if (events[counter] is byte[] bytes)
             {
                 entry.Event = ByteString.CopyFrom(bytes);
-                entry.ContentType = MessagingConstants.ContentTypeApplicationOctetStream;
+                entry.ContentType = options?.ContentType ?? MessagingConstants.ContentTypeApplicationOctetStream;
+            }
+            else if (events[counter] is ReadOnlyMemory<byte> memory)
+            {
+                entry.Event = ByteString.CopyFrom(memory.Span);
+                entry.ContentType = options?.ContentType ?? MessagingConstants.ContentTypeApplicationOctetStream;
             }
             else
             {
@@ -180,6 +185,73 @@ internal sealed class DaprPublishSubscribeGrpcClient(
             }
 
             return new BulkPublishResponse<TValue>(failedEntries);
+        }
+        catch (RpcException ex)
+        {
+            throw new DaprException(
+                "Bulk Publish operation failed: the Dapr endpoint indicated a failure. See InnerException for details.",
+                ex);
+        }
+    }
+
+    public override async Task<BulkPublishResponse<ReadOnlyMemory<byte>>> BulkPublishByteEventAsync(
+        string pubsubName,
+        string topicName,
+        IReadOnlyList<ReadOnlyMemory<byte>> events,
+        string dataContentType = MessagingConstants.ContentTypeApplicationJson,
+        PublishOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentVerifier.ThrowIfNullOrEmpty(pubsubName, nameof(pubsubName));
+        ArgumentVerifier.ThrowIfNullOrEmpty(topicName, nameof(topicName));
+        ArgumentVerifier.ThrowIfNull(events, nameof(events));
+        ArgumentVerifier.ThrowIfNullOrEmpty(dataContentType, nameof(dataContentType));
+
+        var envelope = new P.BulkPublishRequest { PubsubName = pubsubName, Topic = topicName };
+        var entryMap = new Dictionary<string, BulkPublishEntry<ReadOnlyMemory<byte>>>();
+        var requestMetadata = options?.Metadata;
+        var contentType = options?.ContentType ?? dataContentType;
+
+        for (var counter = 0; counter < events.Count; counter++)
+        {
+            var entry = new P.BulkPublishRequestEntry
+            {
+                EntryId = counter.ToString(),
+                Event = ByteString.CopyFrom(events[counter].Span),
+                ContentType = contentType,
+            };
+
+            if (requestMetadata is not null)
+            {
+                entry.Metadata.Add(requestMetadata);
+            }
+
+            envelope.Entries.Add(entry);
+            entryMap.Add(counter.ToString(), new BulkPublishEntry<ReadOnlyMemory<byte>>(
+                entry.EntryId, events[counter], entry.ContentType, entry.Metadata));
+        }
+
+        if (requestMetadata is not null)
+        {
+            foreach (var kvp in requestMetadata)
+            {
+                envelope.Metadata.Add(kvp.Key, kvp.Value);
+            }
+        }
+
+        var grpcOptions = CreateCallOptions(cancellationToken);
+
+        try
+        {
+            var response = await versionAwareClient.BulkPublishEventAsync(envelope, grpcOptions).ConfigureAwait(false);
+
+            var failedEntries = new List<BulkPublishResponseFailedEntry<ReadOnlyMemory<byte>>>();
+            foreach (var entry in response.FailedEntries)
+            {
+                failedEntries.Add(new BulkPublishResponseFailedEntry<ReadOnlyMemory<byte>>(entryMap[entry.EntryId], entry.Error));
+            }
+
+            return new BulkPublishResponse<ReadOnlyMemory<byte>>(failedEntries);
         }
         catch (RpcException ex)
         {

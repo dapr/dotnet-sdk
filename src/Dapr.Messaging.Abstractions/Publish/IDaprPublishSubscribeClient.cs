@@ -68,4 +68,20 @@ public interface IDaprPublishSubscribeClient
         IReadOnlyList<TValue> events,
         PublishOptions? options = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Bulk publishes multiple raw byte payloads to the specified topic. The payloads are
+    /// sent as-is (never JSON-serialized) and every entry carries
+    /// <paramref name="dataContentType"/> (unless overridden via
+    /// <see cref="PublishOptions.ContentType"/>), so binary formats such as Avro can be
+    /// bulk published with metadata such as <c>rawPayload: true</c>, mirroring
+    /// <see cref="PublishByteEventAsync"/>.
+    /// </summary>
+    Task<BulkPublishResponse<ReadOnlyMemory<byte>>> BulkPublishByteEventAsync(
+        string pubsubName,
+        string topicName,
+        IReadOnlyList<ReadOnlyMemory<byte>> events,
+        string dataContentType = MessagingConstants.ContentTypeApplicationJson,
+        PublishOptions? options = null,
+        CancellationToken cancellationToken = default);
 }
